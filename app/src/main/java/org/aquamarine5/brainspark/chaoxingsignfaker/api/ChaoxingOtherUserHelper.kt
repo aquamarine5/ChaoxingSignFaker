@@ -20,8 +20,6 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import okhttp3.Cookie
-import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
@@ -174,25 +172,7 @@ object ChaoxingOtherUserHelper {
             )
             val tempOkHttpClient =
                 (ChaoxingHttpClient.instance?.okHttpClient ?: OkHttpClient()).newBuilder()
-                    .cookieJar(object : CookieJar {
-                        private val cookieStore: MutableMap<String, List<Cookie>> = mutableMapOf()
-                        private var chaoxingCookieSession: List<Cookie> = listOf()
-
-                        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                            if (url.host.endsWith("chaoxing.com") && url.encodedPath == "/fanyalogin") {
-                                chaoxingCookieSession = cookies
-                            } else
-                                cookieStore[url.host] = cookies
-                        }
-
-                        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                            return if (url.host.endsWith("chaoxing.com")) {
-                                chaoxingCookieSession
-                            } else {
-                                cookieStore[url.host] ?: listOf()
-                            }
-                        }
-                    }).addInterceptor { chain ->
+                    .cookieJar(ChaoxingHttpCookieJar()).addInterceptor { chain ->
                         chain.proceed(
                             chain.request().newBuilder()
                                 .header("User-Agent", sessionUserAgent).build()
@@ -336,25 +316,7 @@ object ChaoxingOtherUserHelper {
             )
             val tempOkHttpClient =
                 (ChaoxingHttpClient.instance?.okHttpClient ?: OkHttpClient()).newBuilder()
-                    .cookieJar(object : CookieJar {
-                        private val cookieStore: MutableMap<String, List<Cookie>> = mutableMapOf()
-                        private var chaoxingCookieSession: List<Cookie> = listOf()
-
-                        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                            if (url.host.endsWith("chaoxing.com") && url.encodedPath == "/fanyalogin") {
-                                chaoxingCookieSession = cookies
-                            } else
-                                cookieStore[url.host] = cookies
-                        }
-
-                        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                            return if (url.host.endsWith("chaoxing.com")) {
-                                chaoxingCookieSession
-                            } else {
-                                cookieStore[url.host] ?: listOf()
-                            }
-                        }
-                    }).addInterceptor { chain ->
+                    .cookieJar(ChaoxingHttpCookieJar()).addInterceptor { chain ->
                         chain.proceed(
                             chain.request().newBuilder()
                                 .header("User-Agent", sessionUserAgent).build()

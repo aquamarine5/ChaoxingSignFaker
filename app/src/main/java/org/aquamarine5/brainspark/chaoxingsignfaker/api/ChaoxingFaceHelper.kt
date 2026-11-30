@@ -46,8 +46,9 @@ object ChaoxingFaceHelper {
     suspend fun checkFaceResultAndGetEnc(
         client: ChaoxingHttpClient,
         objectId: String,
-        activeId: Long
-    ): String =
+        activeId: Long,
+        referer: String
+    ): Pair<String, String?> =
         withContext(Dispatchers.IO) {
             client.newCall(
                 Request.Builder().url(
@@ -58,14 +59,15 @@ object ChaoxingFaceHelper {
                             buildFaceResult(client, objectId).toJSONString()
                         )
                         .build()
-                ).get().build()
+                ).header("Referer", referer).get().build()
             ).execute().use { response ->
                 response.checkResponseThrowException()
                 val jsonObject = JSONObject.parseObject(response.body.string())
-                return@withContext jsonObject.getString("enc") ?: throw ChaoxingParseDataException(
+                val enc = jsonObject.getString("enc") ?: throw ChaoxingParseDataException(
                     "获取faceEnc失败",
                     data = jsonObject.toJSONString()
                 )
+                return@withContext enc to jsonObject.getString("code")
             }
         }
 
