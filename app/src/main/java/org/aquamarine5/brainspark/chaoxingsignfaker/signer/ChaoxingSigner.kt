@@ -41,6 +41,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataE
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingUserSessionOutdatedException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
 import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
@@ -316,11 +317,11 @@ abstract class ChaoxingSigner(
             ).build()
         ).execute().use {
             it.checkResponseThrowException()
-            postAfterAnalysis(
-                """code='\+'([a-f0-9]+)'""".toRegex()
-                    .find(it.body.string())?.groupValues?.get(1)
-                    ?: throw Exception("Cannot find code")
-            )
+            val body = it.body.string()
+            val code = """code='\+'([a-f0-9]+)'""".toRegex()
+                .find(body)?.groupValues?.get(1)
+            requirePredictable(code != null) { "无法解析签到分析数据" }
+            postAfterAnalysis(code)
         }
     }
 
@@ -406,16 +407,15 @@ abstract class ChaoxingSigner(
         addQueryParameter("currentFaceId", faceImageObjectId)
         addQueryParameter("ifCFP", "0")
         if (!isCourseIdParameterAdded) addCourseIdParameter()
-        addQueryParameter(
-            "faceEnc",
-            ChaoxingFaceHelper.checkFaceResultAndGetEnc(
-                (client as? ChaoxingHttpClient) ?: client.toChaoxingHttpClient(context),
-                faceImageObjectId,
-                activeId
-            )
+        val (faceEnc, faceCode) = ChaoxingFaceHelper.checkFaceResultAndGetEnc(
+            (client as? ChaoxingHttpClient) ?: client.toChaoxingHttpClient(context),
+            faceImageObjectId,
+            activeId,
+            getOriginPreSignUrl().toString()
         )
-        addQueryParameter("faceCode", "")
-        addQueryParameter("faceEncAid", "")
+        addQueryParameter("faceEnc", faceEnc)
+        addQueryParameter("faceCode", faceCode.orEmpty())
+        addQueryParameter("faceFailConfirmed", "0")
         return this
     }
 
@@ -450,15 +450,52 @@ abstract class ChaoxingSigner(
         if (result.contains("同一设备不允许重复签到")) {
             throw ChaoxingDeviceCodeDuplicatedSignException()
         }
-        if (result.startsWith("validate")) {
-            signEnc2 = result.removePrefix("validate_").ifBlank { null }
+        if (result == "validate" || result.startsWith("validate_")) {
+            signEnc2 = result.removePrefix("validate_").takeIf { it != result }?.ifBlank { null }
             return true
+        }
+        if (result.startsWith("faceFail_")) {
+            val failCode = result.removePrefix("faceFail_").toIntOrNull()
+                ?: throw ChaoxingFaceSignException(getFaceFailReason(null))
+            return retrySignWithFaceFailConfirmed(request, failCode, position)
         }
         if (result != "success") {
             throw ChaoxingParseDataException(result, data = result)
         } else {
             return false
         }
+    }
+
+    private fun retrySignWithFaceFailConfirmed(
+        originalRequest: Request,
+        failCode: Int,
+        position: ChaoxingLocationSignEntity?
+    ): Boolean {
+        val original = originalRequest.body as? FormBody
+            ?: throw ChaoxingFaceSignException(getFaceFailReason(failCode))
+        var isRetried = false
+        val bodyBuilder = FormBody.Builder()
+        for (index in 0 until original.size) {
+            val name = original.name(index)
+            if (name == "faceFailCode") isRetried = true
+            if (name != "faceFailCode" && name != "faceFailConfirmed") {
+                bodyBuilder.add(name, original.value(index))
+            }
+        }
+        if (isRetried) throw ChaoxingFaceSignException(getFaceFailReason(failCode))
+        bodyBuilder.add("faceFailCode", failCode.toString())
+        bodyBuilder.add("faceFailConfirmed", "1")
+        return client.newCall(
+            originalRequest.newBuilder().post(bodyBuilder.build()).build()
+        ).execute().use {
+            it.checkResponseThrowException()
+            it.checkSignResult(position)
+        }
+    }
+
+    private fun getFaceFailReason(code: Int?): String = when (code) {
+        2 -> "活体检测失败"
+        else -> "未通过人脸校验"
     }
 
     open fun getCaptchaId(): String = "Qt9FIw9o4pwRjOyqM6yizZBh682qN2TU"

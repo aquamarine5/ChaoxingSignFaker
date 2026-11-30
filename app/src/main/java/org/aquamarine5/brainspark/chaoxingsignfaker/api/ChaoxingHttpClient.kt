@@ -225,29 +225,7 @@ class ChaoxingHttpClient internal constructor(
             checkPasswordIllegalThrowException(password)
             val sessionUniqueId = ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, phoneNumber)
             val sessionDeviceModel = ChaoxingDeviceInfoHelper.localDeviceModel()
-            val cookieJar: CookieJar = object : CookieJar {
-                private val cookieStore: MutableMap<String, List<Cookie>> = mutableMapOf()
-                private var chaoxingCookieSession: List<Cookie> = listOf()
-                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                    if (url.host.endsWith("chaoxing.com") && (url.encodedPath == "/fanyalogin")) {
-                        chaoxingCookieSession = cookies.toMutableList()
-                    } else if (url.encodedPath == "/apis/login/userLogin4Uname.do") {
-                        val cookiesMap = cookies.associateBy { cookie -> cookie.name }
-                        val keepCookies =
-                            chaoxingCookieSession.filter { !cookiesMap.containsKey(it.name) }
-                        chaoxingCookieSession = (keepCookies + cookiesMap.values)
-                    } else
-                        cookieStore[url.host] = cookies
-                }
-
-                override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                    return if (url.host.endsWith("chaoxing.com")) {
-                        chaoxingCookieSession
-                    } else {
-                        cookieStore[url.host] ?: listOf()
-                    }
-                }
-            }
+            val cookieJar: CookieJar = ChaoxingHttpCookieJar()
             val client = OkHttpClient.Builder()
                 .cookieJar(cookieJar)
                 .retryOnConnectionFailure(true)
@@ -577,25 +555,7 @@ class ChaoxingHttpClient internal constructor(
                                     .header("User-Agent", sessionUserAgent).build()
                             )
                         }
-                        .cookieJar(object : CookieJar {
-                            private val cookieStore: MutableMap<String, List<Cookie>> =
-                                mutableMapOf()
-                            private var chaoxingCookieSession: List<Cookie> = listOf()
-                            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                                if (url.host.endsWith("chaoxing.com") && url.encodedPath == "/fanyalogin") {
-                                    chaoxingCookieSession = cookies
-                                } else
-                                    cookieStore[url.host] = cookies
-                            }
-
-                            override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                                return if (url.host.endsWith("chaoxing.com")) {
-                                    chaoxingCookieSession
-                                } else {
-                                    cookieStore[url.host] ?: listOf()
-                                }
-                            }
-                        }).retryOnConnectionFailure(true)
+                        .cookieJar(ChaoxingHttpCookieJar()).retryOnConnectionFailure(true)
                         .build()
                 tempOkHttpClient.newCall(request).execute().use {
                     it.checkResponseThrowException()
