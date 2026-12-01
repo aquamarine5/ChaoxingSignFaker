@@ -94,6 +94,7 @@ class ChaoxingPhotoSigner(
                     return@use it.checkSignResult()
                 }
             }
+            tryResendSignWithValidate(captchaValidate)?.let { return@withContext it }
             client.newCall(
                 Request.Builder().url(
                     URL_SIGN_NO_PARAMETER.newBuilder()
@@ -129,6 +130,7 @@ class ChaoxingPhotoSigner(
                     return@use it.checkSignResult()
                 }
             }
+            tryResendSignWithValidate(captchaValidate)?.let { return@withContext it }
             client.newCall(
                 Request.Builder().url(
                     URL_SIGN_NO_PARAMETER.newBuilder()

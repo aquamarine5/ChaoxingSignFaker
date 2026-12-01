@@ -123,7 +123,40 @@ abstract class ChaoxingSigner(
         return url(url.newBuilder().query(null).build())
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
             .header("X-Requested-With", "XMLHttpRequest")
+            .header("Origin", "https://mobilelearn.chaoxing.com")
             .post(formBuilder.build())
+    }
+
+    protected fun tryResendSignWithValidate(
+        captchaValidate: String?,
+        position: ChaoxingLocationSignEntity? = null
+    ): Boolean? {
+        if (captchaValidate == null) {
+            pendingCaptchaRequest = null
+            return null
+        }
+        if (captchaValidate.isBlank()) throw CaptchaCheckException("验证码凭据为空，请重新验证")
+        val originalRequest = pendingCaptchaRequest ?: return null
+        pendingCaptchaRequest = null
+        val originalBody = originalRequest.body as? FormBody ?: return null
+        val bodyBuilder = FormBody.Builder()
+        for (index in 0 until originalBody.size) {
+            val name = originalBody.name(index)
+            if (name != "validate" && name != "enc2") {
+                bodyBuilder.add(name, originalBody.value(index))
+            }
+        }
+        bodyBuilder.add("validate", captchaValidate)
+        signEnc2?.let { bodyBuilder.add("enc2", it) }
+        val retryRequest = originalRequest.newBuilder()
+            .removeHeader("Cookie")
+            .removeHeader("Content-Length")
+            .post(bodyBuilder.build())
+            .build()
+        return client.newCall(retryRequest).execute().use {
+            it.checkResponseThrowException()
+            it.checkSignResult(position)
+        }
     }
 
     protected fun getPreSignUrl(): HttpUrl = buildPreSignUrl()
@@ -153,6 +186,9 @@ abstract class ChaoxingSigner(
 
     var signEnc2: String? = null
         protected set
+
+    private var pendingCaptchaRequest: Request? = null
+    private var cachedFaceClient: ChaoxingHttpClient? = client as? ChaoxingHttpClient
 
     class SignExpiredException(throwable: Throwable? = null) :
         ChaoxingParseDataException("签到已截止", throwable)
@@ -261,10 +297,13 @@ abstract class ChaoxingSigner(
 
     open suspend fun preSign(context: Context): ChaoxingSignActivityStatus =
         withContext(Dispatchers.IO) {
+            pendingCaptchaRequest = null
+            signEnc2 = null
             val response = requestPreSign()
             if (response.code == HTTP_CODE_FORBIDDEN) {
                 response.close()
                 if (!client.reLogin(context)) throw ChaoxingUserSessionOutdatedException()
+                cachedFaceClient = null
                 val retried = requestPreSign()
                 if (retried.code == HTTP_CODE_FORBIDDEN) {
                     retried.close()
@@ -336,6 +375,12 @@ abstract class ChaoxingSigner(
     }
 
 
+    protected fun ChaoxingLocationSignEntity.toRequestLocation(): ChaoxingLocationSignEntity =
+        copy(
+            latitude = "%.6f".format(Locale.US, randomizedLatitude).toDouble(),
+            longitude = "%.6f".format(Locale.US, randomizedLongitude).toDouble()
+        )
+
     private fun HttpUrl.Builder.addLocationDataParameter(
         position: ChaoxingLocationSignEntity,
         parameterName: String,
@@ -346,18 +391,20 @@ abstract class ChaoxingSigner(
                 .fluentPut("result", 1)
                 .fluentPut(
                     "latitude",
-                    "%.6f".format(Locale.US, position.randomizedLatitude).toDouble()
+                    position.latitude
                 )
                 .fluentPut(
                     "longitude",
-                    "%.6f".format(Locale.US, position.randomizedLongitude).toDouble()
+                    position.longitude
                 )
                 .fluentPut("address", position.address)
                 .apply {
                     if (isMockData) {
                         fluentPut(
                             "mockData",
-                            "{\"strategy\":0,\"probability\":-1}"
+                            JSONObject()
+                                .fluentPut("strategy", 0)
+                                .fluentPut("probability", -1)
                         )
                     }
                 }
@@ -393,8 +440,7 @@ abstract class ChaoxingSigner(
     protected open fun HttpUrl.Builder.addValidateQueryParameter(
         captchaValidate: String?
     ): HttpUrl.Builder {
-        if (captchaValidate == null) return this
-        addQueryParameter("validate", captchaValidate)
+        addQueryParameter("validate", captchaValidate.orEmpty())
         return this
     }
 
@@ -404,17 +450,23 @@ abstract class ChaoxingSigner(
         isCourseIdParameterAdded: Boolean = false
     ): HttpUrl.Builder {
         if (faceImageObjectId == null) return this
+        val faceSigningClient = cachedFaceClient ?: client.toChaoxingHttpClient(context).also {
+            cachedFaceClient = it
+        }
+        requirePredictable(faceSigningClient.puid == client.puid) {
+            "人脸签到凭据所属账号不一致，请刷新账号信息"
+        }
         addQueryParameter("currentFaceId", faceImageObjectId)
         addQueryParameter("ifCFP", "0")
         if (!isCourseIdParameterAdded) addCourseIdParameter()
         val (faceEnc, faceCode) = ChaoxingFaceHelper.checkFaceResultAndGetEnc(
-            (client as? ChaoxingHttpClient) ?: client.toChaoxingHttpClient(context),
+            faceSigningClient,
             faceImageObjectId,
             activeId,
             getOriginPreSignUrl().toString()
         )
         addQueryParameter("faceEnc", faceEnc)
-        addQueryParameter("faceCode", faceCode.orEmpty())
+        if (!faceCode.isNullOrBlank()) addQueryParameter("faceCode", faceCode)
         addQueryParameter("faceFailConfirmed", "0")
         return this
     }
@@ -451,6 +503,15 @@ abstract class ChaoxingSigner(
             throw ChaoxingDeviceCodeDuplicatedSignException()
         }
         if (result == "validate" || result.startsWith("validate_")) {
+            val form = request.body as? FormBody
+            val isCaptchaSubmitted = form != null && (0 until form.size).any {
+                form.name(it) == "validate" && form.value(it).isNotBlank()
+            }
+            if (isCaptchaSubmitted) {
+                pendingCaptchaRequest = null
+                throw CaptchaCheckException("验证码凭据未被接受，请重新验证")
+            }
+            pendingCaptchaRequest = request.takeIf { form != null }
             signEnc2 = result.removePrefix("validate_").takeIf { it != result }?.ifBlank { null }
             return true
         }

@@ -140,7 +140,7 @@ class ChaoxingHttpClient internal constructor(
                 else cookie
             }
 
-        private fun updateJarFidCookie(okHttpClient: OkHttpClient, fid: Int) {
+        internal fun updateJarFidCookie(okHttpClient: OkHttpClient, fid: Int) {
             val url = "https://chaoxing.com".toHttpUrl()
             val cookies = okHttpClient.cookieJar.loadForRequest(url)
             if (cookies.none { it.name == "fid" }) return

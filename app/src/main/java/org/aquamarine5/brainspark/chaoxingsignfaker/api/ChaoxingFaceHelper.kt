@@ -17,12 +17,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingFaceRecognitionConfigure
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingFaceRecognitionImage
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingFaceSignException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.StoredData
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkThrowFaceException
-import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.sentryReport
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.storedData
 import java.io.File
 import java.security.MessageDigest
@@ -50,24 +50,31 @@ object ChaoxingFaceHelper {
         referer: String
     ): Pair<String, String?> =
         withContext(Dispatchers.IO) {
+            val clientId = client.userEntity.clientId?.takeIf { it.isNotBlank() }
+                ?: throw ChaoxingFaceSignException("未取得登录时的人脸签到凭据，请刷新账号信息后重试")
             client.newCall(
                 Request.Builder().url(
                     URL_CHECK_FACE_RESULT.newBuilder()
                         .addQueryParameter("activeId", activeId.toString())
                         .addQueryParameter(
                             "faceResult",
-                            buildFaceResult(client, objectId).toJSONString()
+                            buildFaceResult(clientId, objectId).toJSONString()
                         )
                         .build()
                 ).header("Referer", referer).get().build()
             ).execute().use { response ->
                 response.checkResponseThrowException()
                 val jsonObject = JSONObject.parseObject(response.body.string())
-                val enc = jsonObject.getString("enc") ?: throw ChaoxingParseDataException(
-                    "获取faceEnc失败",
-                    data = jsonObject.toJSONString()
-                )
-                return@withContext enc to jsonObject.getString("code")
+                val code = jsonObject.getString("code")
+                if (code == "CFR002") {
+                    throw ChaoxingFaceSignException("人脸签到环境校验失败（CFR002），请更新学习通并刷新账号信息")
+                }
+                val enc = jsonObject.getString("enc")
+                    ?.takeIf { jsonObject.getIntValue("status") == 1 && it.isNotBlank() }
+                    ?: throw ChaoxingFaceSignException(
+                        "人脸结果校验未生成凭据（${code ?: "未知错误"}），请重新进入签到页后重试"
+                    )
+                return@withContext enc to code
             }
         }
 
@@ -88,7 +95,7 @@ object ChaoxingFaceHelper {
                 }
         }
 
-    private fun buildFaceResult(client: ChaoxingHttpClient, objectId: String): JSONObject {
+    private fun buildFaceResult(clientId: String, objectId: String): JSONObject {
         val fields = mapOf(
             "currentFaceId" to objectId,
             "LiveDetectionStatus" to "1",
@@ -100,15 +107,7 @@ object ChaoxingFaceHelper {
             .fluentPut("LiveDetectionStatus", 1)
             .fluentPut("collectStatus", 1)
             .fluentPut("cxtime", cxtime)
-            .apply {
-                runCatching {
-                    client.userEntity.clientId?.let { clientId ->
-                        addSignToken(clientId, fields, cxtime)
-                    }
-                }.onFailure {
-                    it.sentryReport()
-                }
-            }
+            .apply { addSignToken(clientId, fields, cxtime) }
     }
 
     private fun JSONObject.addSignToken(
@@ -116,9 +115,12 @@ object ChaoxingFaceHelper {
         fields: Map<String, String>,
         cxtime: String
     ) {
-        val deviceInfo = ChaoxingDeviceInfoHelper.decryptClientId(clientId) ?: return
-        val cxcid = deviceInfo.getString("cid") ?: return
-        val sc = deviceInfo.getString("sc") ?: return
+        val deviceInfo = ChaoxingDeviceInfoHelper.decryptClientId(clientId)
+            ?: throw ChaoxingFaceSignException("无法解析人脸签到环境凭据，请刷新账号信息后重试")
+        val cxcid = deviceInfo.getString("cid")?.takeIf { it.isNotBlank() }
+            ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 cid，请刷新账号信息后重试")
+        val sc = deviceInfo.getString("sc")?.takeIf { it.isNotBlank() }
+            ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 sc，请刷新账号信息后重试")
         val signedFields = TreeMap<String, String>().apply {
             putAll(fields)
             put("cxtime", cxtime)

@@ -19,33 +19,66 @@ class ChaoxingHttpCookieJar : CookieJar {
     private fun canonicalHost(host: String): String =
         if (host == ChaoxingSignRoute.HOST_DATA_XXT) ChaoxingSignRoute.HOST_ORIGIN else host
 
+    @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (url.host.endsWith("chaoxing.com") && url.encodedPath == "/fanyalogin") {
-            chaoxingCookieSession = cookies.toMutableList()
+            val identityCookies = cookies.filter { !it.hostOnly && it.domain == "chaoxing.com" }
+            chaoxingCookieSession = identityCookies
+            cookies.filter { it !in identityCookies }
+                .groupBy { canonicalHost(it.domain) }
+                .forEach { (host, hostCookies) ->
+                    saveHostCookies(url.newBuilder().host(host).build(), hostCookies)
+                }
             debugLog("save login session <- ${cookies.names()}")
             return
         }
         if (url.encodedPath == "/apis/login/userLogin4Uname.do") {
-            val cookiesMap = cookies.associateBy { it.name }
-            val keepCookies = chaoxingCookieSession.filter { !cookiesMap.containsKey(it.name) }
+            val identityCookies = cookies.filter { !it.hostOnly && it.domain == "chaoxing.com" }
+            val cookiesMap = identityCookies.associateBy { it.name }
+            val keepCookies = chaoxingCookieSession.filter { it.name !in cookiesMap }
             chaoxingCookieSession = keepCookies + cookiesMap.values
+            cookieStore.entries.forEach { entry ->
+                entry.setValue(entry.value.filterNot {
+                    !it.hostOnly && it.domain == "chaoxing.com" && it.name in cookiesMap
+                })
+            }
+            saveHostCookies(url, cookies.filter { it !in identityCookies })
             debugLog("save identity session <- ${cookies.names()}")
             return
         }
-        val host = canonicalHost(url.host)
-        val merged = cookieStore[host].orEmpty().associateBy { it.name }.toMutableMap()
-        cookies.forEach { merged[it.name] = it }
-        cookieStore[host] = merged.values.toList()
+        saveHostCookies(url, cookies)
         debugLog("save ${url.host}${url.encodedPath} -> ${cookies.names()}")
     }
 
+    private fun saveHostCookies(url: HttpUrl, cookies: List<Cookie>) {
+        val host = canonicalHost(url.host)
+        val merged = cookieStore[host].orEmpty().associateBy { it.name }.toMutableMap()
+        cookies.forEach { cookie ->
+            val mappedCookie = if (cookie.domain == ChaoxingSignRoute.HOST_DATA_XXT) {
+                cookie.newBuilder().apply {
+                    if (cookie.hostOnly) hostOnlyDomain(ChaoxingSignRoute.HOST_ORIGIN)
+                    else domain(ChaoxingSignRoute.HOST_ORIGIN)
+                }.build()
+            } else cookie
+            merged[mappedCookie.name] = mappedCookie
+        }
+        cookieStore[host] = merged.values.toList()
+    }
+
+    @Synchronized
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val host = canonicalHost(url.host)
-        val hostCookies = cookieStore[host].orEmpty()
+        val cookieUrl = url.newBuilder().host(host).build()
+        val now = System.currentTimeMillis()
+        val hostCookies = cookieStore[host].orEmpty().filter {
+            it.expiresAt > now && it.matches(cookieUrl)
+        }
         if (!url.host.endsWith("chaoxing.com") && host != ChaoxingSignRoute.HOST_ORIGIN) {
             return hostCookies
         }
-        val merged = chaoxingCookieSession.associateBy { it.name }.toMutableMap()
+        val merged = chaoxingCookieSession.filter {
+            it.expiresAt > now && it.matches(cookieUrl)
+        }.associateBy { it.name }.toMutableMap()
         hostCookies.forEach { merged[it.name] = it }
         val result = merged.values.toList()
         if (isSignPath(url.encodedPath)) {
