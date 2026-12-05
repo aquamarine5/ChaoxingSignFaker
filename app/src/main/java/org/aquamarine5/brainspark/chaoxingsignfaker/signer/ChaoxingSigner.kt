@@ -35,6 +35,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingCaptchaDataEn
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignActivityStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner.QRCodeExpiredException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingAntiCheatFaceDuplicatedUseException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingDeviceCodeDuplicatedSignException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingFaceSignException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
@@ -473,6 +474,8 @@ abstract class ChaoxingSigner(
 
     protected open fun Response.checkSignResult(position: ChaoxingLocationSignEntity? = null): Boolean {
         val result = body.string()
+        if (result.trim() == "签到环境异常，请重新进入签到页")
+            throw ChaoxingAntiCheatFaceDuplicatedUseException()
         if (result.startsWith("[face]"))
             throw ChaoxingFaceSignException(result.removePrefix("[face]"))
         if (result == "success2")

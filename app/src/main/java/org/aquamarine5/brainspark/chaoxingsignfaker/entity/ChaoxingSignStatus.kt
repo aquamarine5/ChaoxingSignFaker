@@ -9,6 +9,7 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.entity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +32,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ExceptionMoreDetailDialogInterface
 
 @Stable
 data class ChaoxingSignStatus(
@@ -97,6 +100,13 @@ data class ChaoxingSignStatus(
             }
 
             false -> {
+                val detailDialogException =
+                    errorException.value as? ExceptionMoreDetailDialogInterface
+                val isDetailDialogVisible = remember { mutableStateOf(false) }
+                if (detailDialogException != null && isDetailDialogVisible.value)
+                    detailDialogException.displayDetailDialog {
+                        isDetailDialogVisible.value = false
+                    }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End
@@ -107,6 +117,16 @@ data class ChaoxingSignStatus(
                             onRetry()
                         }) {
                             Icon(painterResource(R.drawable.ic_refresh_rounded), null)
+                        }
+                    if (detailDialogException != null)
+                        IconButton(onClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            isDetailDialogVisible.value = true
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.ic_circle_question_mark),
+                                "查看详情"
+                            )
                         }
                     Text(
                         error.value, color = when (error.value) {
@@ -121,7 +141,13 @@ data class ChaoxingSignStatus(
                             else -> {
                                 Color(0xFFF43E06)
                             }
-                        }, lineHeight = 16.sp
+                        }, lineHeight = 16.sp,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 12.sp,
+                            maxFontSize = 16.sp,
+                            stepSize = 0.5.sp
+                        ),
+                        maxLines = 2
                     )
                 }
             }
@@ -131,7 +157,13 @@ data class ChaoxingSignStatus(
                     CircularProgressIndicator(modifier = Modifier.size(32.dp))
                 else if (error.value.isNotEmpty())
                     Text(
-                        error.value, color = Orange, lineHeight = 16.sp
+                        error.value, color = Orange, lineHeight = 16.sp,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 12.sp,
+                            maxFontSize = 16.sp,
+                            stepSize = 0.5.sp
+                        ),
+                        maxLines = 2
                     )
             }
         }
