@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCloudDriveHelper
@@ -95,6 +96,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.decodePhotoBitmap
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.randomizeStylizeImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
@@ -158,6 +160,7 @@ fun PhotoSignScreen(
     var signActivityStatus by remember { mutableStateOf<ChaoxingSignActivityStatus?>(null) }
     var isSignSuccess by remember { mutableStateOf(false) }
     var isShowPhotoPicker by remember { mutableStateOf(false) }
+    var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
     var isForSelf by remember { mutableStateOf(false) }
     var isSponsor by remember { mutableStateOf(false) }
     var signoffEntity by remember { mutableStateOf<ChaoxingSignOutEntity?>(null) }
@@ -178,6 +181,8 @@ fun PhotoSignScreen(
     val hapticFeedback = LocalHapticFeedback.current
     var isFetchedFailure by remember { mutableStateOf<Result<*>?>(null) }
     LaunchedEffect(Unit) {
+        isChaoxingAppUiStyle =
+            context.chaoxingDataStore.data.first().preferences.isChaoxingAppUiStyle
         isFetchedFailure = runCatching {
             val data = if (destination.isCloneSession) {
                 ChaoxingHttpClient.cloneInstance!!.let { client ->
@@ -739,6 +744,7 @@ fun PhotoSignScreen(
                                                         CameraComponent(
                                                             pictureCount =
                                                                 combinedUserList.size,
+                                                            isChaoxingAppUiStyle = isChaoxingAppUiStyle,
                                                             onNextPhoto = {
                                                                 imageIndex++
                                                             },

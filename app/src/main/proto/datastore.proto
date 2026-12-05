@@ -89,6 +89,7 @@ message Preferences{
   bool alwaysForceSign = 7;
   bool isIgnoreAllConsistentDeviceCodeComponents = 8;
   bool isAllowExternalProviderFetchInformation = 9;
+  bool isChaoxingAppUiStyle = 10;
 }
 
 message ChaoxingCourseClass{
