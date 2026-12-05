@@ -158,6 +158,7 @@ fun PhotoSignScreen(
     var signActivityStatus by remember { mutableStateOf<ChaoxingSignActivityStatus?>(null) }
     var isSignSuccess by remember { mutableStateOf(false) }
     var isShowPhotoPicker by remember { mutableStateOf(false) }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
     var isForSelf by remember { mutableStateOf(false) }
     var isSponsor by remember { mutableStateOf(false) }
     var signoffEntity by remember { mutableStateOf<ChaoxingSignOutEntity?>(null) }
@@ -818,9 +819,10 @@ fun PhotoSignScreen(
                                             }
                                         } else {
                                             if (isShowPhotoPicker) ChaoxingCloudDriveHelper.GetPhotoFromMediaStore { uri ->
-                                                if (uri == null) {
+                                                if (uri == null || isUploadingPhoto) {
                                                     return@GetPhotoFromMediaStore
                                                 }
+                                                isUploadingPhoto = true
                                                 coroutineScope.launch {
                                                     runCatching {
                                                         val currentHttpClient =
@@ -885,6 +887,8 @@ fun PhotoSignScreen(
                                                         )
                                                     }
                                                     isShowPhotoPicker = false
+                                                }.invokeOnCompletion {
+                                                    isUploadingPhoto = false
                                                 }
                                             }
                                             Crossfade(isSignSuccess) { v ->
@@ -915,12 +919,15 @@ fun PhotoSignScreen(
                                                             ) {
                                                                 navToOtherSign(it)
                                                             }
-                                                        Button(onClick = {
-                                                            hapticFeedback.performHapticFeedback(
-                                                                HapticFeedbackType.ContextClick
-                                                            )
-                                                            isShowPhotoPicker = true
-                                                        }) {
+                                                        Button(
+                                                            onClick = {
+                                                                hapticFeedback.performHapticFeedback(
+                                                                    HapticFeedbackType.ContextClick
+                                                                )
+                                                                isShowPhotoPicker = true
+                                                            },
+                                                            enabled = !isUploadingPhoto
+                                                        ) {
                                                             Text("选择图片")
                                                         }
                                                     }
