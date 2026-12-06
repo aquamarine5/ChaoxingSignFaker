@@ -149,6 +149,8 @@ class ChaoxingQRCodeSigner(
                     return@use it.checkSignResult(position)
                 }
             }
+            tryResendSignWithValidate(captchaValidate, position)?.let { return@withContext it }
+            val requestLocation = position?.toRequestLocation()
             val urlBuilder = URL_SIGN_NO_PARAMETER.newBuilder()
             if (enc != null) urlBuilder.addQueryParameter("enc", enc)
             client.newCall(
@@ -160,7 +162,7 @@ class ChaoxingQRCodeSigner(
                         )
                         .addQueryParameter("uid", client.puid.toString())
                         .addQueryParameter("clientip", "")
-                        .addLocationParameter(position, false)
+                        .addLocationParameter(requestLocation, false)
                         .addQueryParameter("latitude", "-1")
                         .addQueryParameter("longitude", "-1")
                         .addQueryParameter("fid", client.configuredFid.toString())
@@ -171,7 +173,7 @@ class ChaoxingQRCodeSigner(
                         .addCourseIdParameter()
                         .addEnc2Parameter(signEnc2)
                         .addValidateQueryParameter(captchaValidate)
-                        .addLocationResultParameter(position)
+                        .addLocationResultParameter(requestLocation)
                         .addFaceRecognitionParameter(
                             faceImageObjectId,
                             context,

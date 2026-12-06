@@ -80,6 +80,8 @@ class ChaoxingLocationSigner(
                     return@use it.checkSignResult(signLocation)
                 }
             }
+            tryResendSignWithValidate(captchaValidate, signLocation)?.let { return@withContext it }
+            val requestLocation = signLocation.toRequestLocation()
             client.newCall(
                 Request.Builder().url(
                     URL_SIGN_NO_PARAMETER.newBuilder()
@@ -89,8 +91,8 @@ class ChaoxingLocationSigner(
                         .addCourseIdParameter()
                         .addQueryParameter("uid", client.puid.toString())
                         .addQueryParameter("clientip", "")
-                        .addQueryParameter("latitude", signLocation.randomizedLatitude.toString())
-                        .addQueryParameter("longitude", signLocation.randomizedLongitude.toString())
+                        .addQueryParameter("latitude", requestLocation.latitude.toString())
+                        .addQueryParameter("longitude", requestLocation.longitude.toString())
                         .addQueryParameter("fid", client.configuredFid.toString())
                         .addQueryParameter("appType", "15")
                         .addQueryParameter("ifTiJiao", "1")
@@ -99,7 +101,7 @@ class ChaoxingLocationSigner(
                         .addQueryParameter("vpProbability", "-1")
                         .addQueryParameter("vpStrategy", "")
                         .addEnc2Parameter(signEnc2)
-                        .addLocationResultParameter(signLocation)
+                        .addLocationResultParameter(requestLocation)
                         .addFaceRecognitionParameter(
                             faceImageObjectId,
                             context,

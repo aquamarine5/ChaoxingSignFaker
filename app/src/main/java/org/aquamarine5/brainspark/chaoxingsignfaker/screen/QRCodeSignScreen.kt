@@ -192,6 +192,7 @@ fun QRCodeSignScreen(
     val snackbarHost = LocalSnackbarHostState.current
     val isSigning = remember { mutableStateOf(false) }
     var isMapRequired by remember { mutableStateOf(false) }
+    var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
     var signoffData by remember { mutableStateOf<ChaoxingSignOutEntity?>(null) }
     var captchaValidateParams by remember {
         mutableStateOf<CaptchaHandlerParams<ChaoxingQRCodeSigner>>(
@@ -214,6 +215,7 @@ fun QRCodeSignScreen(
     var isFaceRequired by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         context.chaoxingDataStore.data.first().let {
+            isChaoxingAppUiStyle = it.preferences.isChaoxingAppUiStyle
             isDisplayFaceRecognitionImageNewFeatureTips.value =
                 !it.learntTooltips.saveFaceRecognitionImagesToLocal
             isDisplayQRCodeKeepScanningNewFeatureTips.value =
@@ -1021,7 +1023,7 @@ fun QRCodeSignScreen(
                                         isQRCodeIllegal = false
                                     }
                                 }
-                                QRCodeScanComponent(isQRCodeScanPause, isQRCodeParsing, onClose = {
+                                QRCodeScanComponent(isQRCodeScanPause, isQRCodeParsing, isChaoxingAppUiStyle = isChaoxingAppUiStyle, onClose = {
                                     if (isQrContinuousActive) closeQRContinuousSigning()
                                     else {
                                         getQRCodeContinuation?.cancel()

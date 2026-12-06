@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     id("org.aquamarine5.brainspark.stackbricks-gradle-plugin") version "3.0.0"
     id("com.google.protobuf") version "0.9.6"
-    id "io.sentry.android.gradle" version "6.25.0"
+    id "io.sentry.android.gradle" version "6.28.0"
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
 }
 
@@ -54,7 +54,9 @@ stackbricksConfig {
     }
     changelog =
             "由于最近学习通更新频繁，导致随地大小签也需要频繁更新，请大家及时更新哦！以下是更新日志：\n" +
-                    "# 1.20.0 更新：\n\n<b>由于此版本更新底层接口较多，可能遇到一些意外的BUG。</b>\n1. 测试性的加入了旧版本群聊内学习通签到的支持。\n2. 如果您在最近遇到了\"签到环境异常\"的问题，请尝试更新到此版本。\n\n"+
+                    "# 1.20.2 更新：\n1. <b>*再次*更新适配了人脸识别的签到，现在不会提示签到环境异常了。</b>"+
+                    "# 1.20.1 更新：\n1. <g>更新适配了人脸识别的签到，现在可能不会提示签到环境异常了。</g>\n\n" +
+                    "# 1.20.0 更新：\n1. 测试性的加入了旧版本群聊内学习通签到的支持。\n2. 如果您在最近遇到了\"签到环境异常\"的问题，请尝试更新到此版本。\n\n"+
                     "# 1.19.4 更新：\n1. 当出现了\"同一设备不允许重复签到\"的异常时，现在会自动回退到随机的设备码进行重新签到。\n\n"+
                     "# 1.19.3 更新：\n1. <b>修复了需要获取位置信息的签到功能在某些情况下无法正常签到的问题</b>，感谢 <u>@yqi008748-cloud</u> 和 <u>yolo023</u> 发现问题。\n\n" +
                     "# 1.19.2 更新：\n1. <b>更新适配了学习通的新接口，修复了签到时部分用户遇到\"网络异常，访问被拒绝\"的问题。</b>\n\n"+
@@ -68,7 +70,7 @@ stackbricksConfig {
                     "# 1.15.* 更新：\n1. 支持克隆登录代签用户的账号以给他有你没有的课程签到。\n\n" +
                     "<g>lovely but not lonely, 20261118 life need pompompurin, @aquamarine5 Brainspark.</g>"
     requiredManifestVersion2MigrateForceInstall = true
-    forceInstallLessVersion = 1_1903_0000
+    forceInstallLessVersion = 1_2000_9999
 }
 android {
     namespace = "org.aquamarine5.brainspark.chaoxingsignfaker"
@@ -82,8 +84,8 @@ android {
         applicationId = "org.aquamarine5.brainspark.chaoxingsignfaker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1_2000_1120
-        versionName = "1.20.0-stable-261120"
+        versionCode = 1_2002_1202
+        versionName = "1.20.2-beta1-261202"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

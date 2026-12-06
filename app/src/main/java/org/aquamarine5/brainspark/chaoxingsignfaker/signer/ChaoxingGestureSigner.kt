@@ -101,6 +101,8 @@ class ChaoxingGestureSigner(
                 return@use it.checkSignResult()
             }
         }
+        tryResendSignWithValidate(captchaValidate, position)?.let { return@withContext it }
+        val requestLocation = position?.toRequestLocation()
         client.newCall(
             Request.Builder().url(
                 URL_SIGN_NO_PARAMETER.newBuilder()
@@ -110,19 +112,19 @@ class ChaoxingGestureSigner(
                     .addQueryParameter("clientip", "")
                     .addQueryParameter(
                         "latitude",
-                        if (position != null) "%.6f".format(position.randomizedLatitude) else "-1"
+                        requestLocation?.latitude?.toString() ?: "-1"
                     )
                     .addQueryParameter(
                         "longitude",
-                        if (position != null) "%.6f".format(position.randomizedLongitude) else "-1"
+                        requestLocation?.longitude?.toString() ?: "-1"
                     )
                     .addQueryParameter("appType", "15")
                     .addQueryParameter("fid", client.configuredFid.toString())
                     .addQueryParameter("name", client.name)
                     .addQueryParameter("signCode", gestureOrderCode)
                     .addQueryParameter("deviceCode", client.deviceCode)
-                    .addLocationParameter(position, false)
-                    .addLocationResultParameter(position)
+                    .addLocationParameter(requestLocation, false)
+                    .addLocationResultParameter(requestLocation)
                     .addEnc2Parameter(signEnc2)
                     .addValidateQueryParameter(captchaValidate)
                     .build()

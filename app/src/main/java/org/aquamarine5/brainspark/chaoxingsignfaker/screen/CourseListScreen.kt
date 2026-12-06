@@ -659,7 +659,8 @@ fun CourseListScreen(
                                                         autoSize = TextAutoSize.StepBased(
                                                             minFontSize = 10.sp,
                                                             maxFontSize = 14.sp
-                                                        )
+                                                        ),
+                                                        lineHeight = 15.sp
                                                     )
                                                 }
                                             }
@@ -691,7 +692,8 @@ fun CourseListScreen(
                                                         autoSize = TextAutoSize.StepBased(
                                                             minFontSize = 10.sp,
                                                             maxFontSize = 14.sp
-                                                        )
+                                                        ),
+                                                        lineHeight = 15.sp
                                                     )
                                                 }
                                             }

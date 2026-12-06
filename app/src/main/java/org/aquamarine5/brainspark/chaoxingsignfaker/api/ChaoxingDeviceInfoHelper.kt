@@ -193,7 +193,7 @@ object ChaoxingDeviceInfoHelper {
             .fluentPut("hardware", Build.HARDWARE.orEmpty())
             .fluentPut("model", resolvedModel ?: Build.MODEL.orEmpty())
             .fluentPut("cpu_ar", Build.SUPPORTED_ABIS.joinToString(","))
-            .fluentPut("app_name", context.packageName)
+            .fluentPut("app_name", chaoxingClientInfo.packageName)
             .fluentPut("app_ver", packageInfo?.versionName ?: "6.7.5")
             .fluentPut(
                 "versionCode",
