@@ -19,26 +19,38 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,16 +59,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import coil3.compose.AsyncImage
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,10 +84,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
+import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingAccountHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCloudDriveHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCourseHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequesterPool
+import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingOtherUserHelper.getSessionPuid
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingRecommendHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingSignHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.CameraComponent
@@ -94,12 +115,15 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.decodePhotoBitmap
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.randomizeStylizeImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
+import kotlin.math.ceil
+import kotlin.math.sqrt
 
 typealias ChaoxingPhotoActivityEntity = PhotoSignDestination
 
@@ -464,6 +488,26 @@ fun PhotoSignScreen(
                                                 emptyList()
                                             )
                                         }
+                                        var isShowPhotoConfirmDialog by remember {
+                                            mutableStateOf(false)
+                                        }
+                                        var retakeIndex by remember {
+                                            mutableStateOf<Int?>(null)
+                                        }
+                                        val imageLoader = LocalImageLoader.current
+                                        val combinedUserList by remember {
+                                            derivedStateOf {
+                                                if (isSelfForSign) {
+                                                    listOf(
+                                                        ChaoxingHttpClient.instance!!.name,
+                                                    ) + otherUserSessionForSignList.filterNotNull()
+                                                        .map { it.name }
+                                                } else {
+                                                    otherUserSessionForSignList.filterNotNull()
+                                                        .map { it.name }
+                                                }
+                                            }
+                                        }
 
                                         val signHandler = remember {
                                             ChaoxingSignHandler<List<Bitmap>>(
@@ -716,19 +760,6 @@ fun PhotoSignScreen(
                                                         isSigning.value = false
                                                         isCamera = false
                                                     }
-                                                    val combinedUserList by remember {
-                                                        derivedStateOf {
-                                                            if (isSelfForSign) {
-                                                                listOf(
-                                                                    ChaoxingHttpClient.instance!!.name,
-                                                                ) + otherUserSessionForSignList.filterNotNull()
-                                                                    .map { it.name }
-                                                            } else {
-                                                                otherUserSessionForSignList.filterNotNull()
-                                                                    .map { it.name }
-                                                            }
-                                                        }
-                                                    }
                                                     var imageIndex by remember {
                                                         mutableIntStateOf(
                                                             0
@@ -741,54 +772,261 @@ fun PhotoSignScreen(
                                                         horizontalAlignment = Alignment.CenterHorizontally,
                                                         verticalArrangement = Arrangement.Center
                                                     ) {
-                                                        CameraComponent(
-                                                            pictureCount =
-                                                                combinedUserList.size,
-                                                            isChaoxingAppUiStyle = isChaoxingAppUiStyle,
-                                                            onNextPhoto = {
-                                                                imageIndex++
-                                                            },
-                                                            content = {
-                                                                Row(
-                                                                    modifier = Modifier
-                                                                        .animateContentSize()
-                                                                        .background(
-                                                                            Color(0x88888888),
-                                                                            RoundedCornerShape(
-                                                                                14.dp
-                                                                            )
-                                                                        )
-                                                                        .border(
-                                                                            BorderStroke(
-                                                                                2.dp,
-                                                                                Color(
-                                                                                    0xFF444444
+                                                        key(retakeIndex) {
+                                                            CameraComponent(
+                                                                pictureCount =
+                                                                    retakeIndex?.let { 1 }
+                                                                        ?: combinedUserList.size,
+                                                                isChaoxingAppUiStyle = isChaoxingAppUiStyle,
+                                                                onNextPhoto = {
+                                                                    imageIndex++
+                                                                },
+                                                                content = {
+                                                                    Row(
+                                                                        modifier = Modifier
+                                                                            .animateContentSize()
+                                                                            .background(
+                                                                                Color(0x88888888),
+                                                                                RoundedCornerShape(
+                                                                                    14.dp
                                                                                 )
-                                                                            ),
-                                                                            RoundedCornerShape(
-                                                                                14.dp
                                                                             )
+                                                                            .border(
+                                                                                BorderStroke(
+                                                                                    2.dp,
+                                                                                    Color(
+                                                                                        0xFF444444
+                                                                                    )
+                                                                                ),
+                                                                                RoundedCornerShape(
+                                                                                    14.dp
+                                                                                )
+                                                                            )
+                                                                            .padding(10.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.Center
+                                                                    ) {
+                                                                        Text(
+                                                                            retakeIndex?.let {
+                                                                                "重新拍摄给 ${combinedUserList.getOrNull(it)} 签到的图片"
+                                                                            }
+                                                                                ?: "拍摄给 ${combinedUserList.getOrNull(imageIndex)} 签到的图片"
                                                                         )
-                                                                        .padding(10.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.Center
-                                                                ) {
-                                                                    Text("拍摄给 ${combinedUserList[imageIndex]} 签到的图片")
+                                                                    }
+                                                                }) { imageList ->
+                                                                val currentRetakeIndex = retakeIndex
+                                                                if (currentRetakeIndex != null && currentRetakeIndex < bitmapList.size) {
+                                                                    bitmapList =
+                                                                        bitmapList.toMutableList()
+                                                                            .also {
+                                                                                it[currentRetakeIndex] =
+                                                                                    imageList.first()
+                                                                            }
+                                                                    retakeIndex = null
+                                                                } else {
+                                                                    bitmapList = imageList
                                                                 }
-                                                            }) { imageList ->
-                                                            isCamera = false
-                                                            signHandler.startSigning(
-                                                                imageList,
-                                                                isSelfForSign,
-                                                                otherUserSessionForSignList,
-                                                                hapticFeedback,
-                                                                coroutineScope,
-                                                                snackbarHost
-                                                            )
+                                                                isShowPhotoConfirmDialog = true
+                                                            }
                                                         }
                                                     }
                                                 }
                                             }
+                                        }
+                                        if (isShowPhotoConfirmDialog) {
+                                            SnackbarAlertDialog(
+                                                onDismissRequest = {},
+                                                title = {
+                                                    Text("确认签到照片")
+                                                },
+                                                text = { _ ->
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(max = 360.dp)
+                                                            .verticalScroll(rememberScrollState())
+                                                    ) {
+                                                        BoxWithConstraints(
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            val photoCount =
+                                                                bitmapList.size.coerceAtLeast(1)
+                                                            val columnCount =
+                                                                ceil(sqrt(photoCount.toDouble()))
+                                                                    .toInt()
+                                                                    .coerceAtLeast(1)
+                                                            val itemSpacing = 6.dp
+                                                            val itemWidth =
+                                                                (maxWidth - itemSpacing * (columnCount - 1)) / columnCount
+                                                            FlowRow(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(
+                                                                    itemSpacing
+                                                                ),
+                                                                verticalArrangement = Arrangement.spacedBy(
+                                                                    itemSpacing
+                                                                )
+                                                            ) {
+                                                                bitmapList.forEachIndexed { index, bitmap ->
+                                                                    Row(
+                                                                        modifier = Modifier.width(
+                                                                            itemWidth
+                                                                        ),
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .weight(1f)
+                                                                                .aspectRatio(1f)
+                                                                                .clip(
+                                                                                    RoundedCornerShape(
+                                                                                        6.dp
+                                                                                    )
+                                                                                )
+                                                                                .clickable {
+                                                                                    hapticFeedback.performHapticFeedback(
+                                                                                        HapticFeedbackType.ContextClick
+                                                                                    )
+                                                                                    retakeIndex = index
+                                                                                    isShowPhotoConfirmDialog =
+                                                                                        false
+                                                                                }
+                                                                        ) {
+                                                                            Image(
+                                                                                bitmap.asImageBitmap(),
+                                                                                "签到照片",
+                                                                                contentScale = ContentScale.Crop,
+                                                                                modifier = Modifier.fillMaxSize()
+                                                                            )
+                                                                            Box(
+                                                                                modifier = Modifier
+                                                                                    .align(Alignment.TopEnd)
+                                                                                    .background(
+                                                                                        Brush.verticalGradient(
+                                                                                            listOf(
+                                                                                                MaterialTheme.colorScheme.surface.copy(
+                                                                                                    alpha = 0.85f
+                                                                                                ),
+                                                                                                Color.Transparent
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                    .padding(4.dp)
+                                                                            ) {
+                                                                                Icon(
+                                                                                    painterResource(
+                                                                                        R.drawable.ic_edit
+                                                                                    ),
+                                                                                    "重新拍摄",
+                                                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                                                    modifier = Modifier.size(
+                                                                                        14.dp
+                                                                                    )
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                        VerticalDivider(
+                                                                            modifier = Modifier
+                                                                                .height(24.dp)
+                                                                                .padding(
+                                                                                    horizontal = 3.dp
+                                                                                )
+                                                                        )
+                                                                        var avatarModel by remember {
+                                                                            mutableStateOf<Any?>(
+                                                                                null
+                                                                            )
+                                                                        }
+                                                                        LaunchedEffect(index) {
+                                                                            avatarModel = runCatching {
+                                                                                val puid =
+                                                                                    if (isSelfForSign && index == 0)
+                                                                                        ChaoxingHttpClient.instance!!.puid
+                                                                                    else
+                                                                                        otherUserSessionForSignList.filterNotNull()
+                                                                                            .getOrNull(
+                                                                                                if (isSelfForSign) index - 1 else index
+                                                                                            )
+                                                                                            ?.getSessionPuid(
+                                                                                                context
+                                                                                            )
+                                                                                puid?.let {
+                                                                                    ChaoxingAccountHelper.getCachedAvatar(
+                                                                                        context,
+                                                                                        it.toString(),
+                                                                                        ChaoxingAccountHelper.getAvatarUrl(
+                                                                                            it
+                                                                                        )
+                                                                                    )
+                                                                                }
+                                                                            }.onFailure {
+                                                                                if (it is CancellationException) throw it
+                                                                            }.getOrNull()
+                                                                        }
+                                                                        AsyncImage(
+                                                                            model = avatarModel,
+                                                                            imageLoader = imageLoader,
+                                                                            contentDescription = "头像",
+                                                                            contentScale = ContentScale.Crop,
+                                                                            modifier = Modifier
+                                                                                .size(18.dp)
+                                                                                .clip(
+                                                                                    RoundedCornerShape(
+                                                                                        3.dp
+                                                                                    )
+                                                                                )
+                                                                        )
+                                                                        Text(
+                                                                            text = combinedUserList.getOrNull(
+                                                                                index
+                                                                            ).orEmpty(),
+                                                                            fontSize = 10.sp,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis,
+                                                                            modifier = Modifier
+                                                                                .weight(0.45f)
+                                                                                .padding(start = 3.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                confirmButton = {
+                                                    Button(onClick = {
+                                                        hapticFeedback.performHapticFeedback(
+                                                            HapticFeedbackType.ContextClick
+                                                        )
+                                                        isShowPhotoConfirmDialog = false
+                                                        isCamera = false
+                                                        signHandler.startSigning(
+                                                            bitmapList,
+                                                            isSelfForSign,
+                                                            otherUserSessionForSignList,
+                                                            hapticFeedback,
+                                                            coroutineScope,
+                                                            snackbarHost
+                                                        )
+                                                    }) {
+                                                        Text("签到")
+                                                    }
+                                                },
+                                                dismissButton = {
+                                                    Button(onClick = {
+                                                        hapticFeedback.performHapticFeedback(
+                                                            HapticFeedbackType.ContextClick
+                                                        )
+                                                        isShowPhotoConfirmDialog = false
+                                                        isCamera = false
+                                                        isSigning.value = false
+                                                        coroutineScope.launch {
+                                                            snackbarHost.showSnackbar("已保存照片，暂不签到")
+                                                        }
+                                                    }) {
+                                                        Text("保存但暂不签到")
+                                                    }
+                                                })
                                         }
                                     }
 

@@ -433,17 +433,23 @@ object ChaoxingIMHelper {
             }.awaitAll()
         }.flatten()
             .distinctBy { it.activeId }
+            .map { it to startTimeTitleSortKey(it.startTimeTitle) }
             .sortedWith(
-                compareByDescending(
-                    { startTimeTitleSortKey(it.startTimeTitle) == null },
-                    { startTimeTitleSortKey(it.startTimeTitle)?.getOrNull(0) },
-                    { startTimeTitleSortKey(it.startTimeTitle)?.getOrNull(1) },
-                    { startTimeTitleSortKey(it.startTimeTitle)?.getOrNull(2) },
-                    { startTimeTitleSortKey(it.startTimeTitle)?.getOrNull(3) },
-                    { startTimeTitleSortKey(it.startTimeTitle)?.getOrNull(4) },
-                    { it.startTimeTitle }
-                )
+                Comparator { a, b ->
+                    compareValuesBy(
+                        b,
+                        a,
+                        { it.second == null },
+                        { it.second?.getOrNull(0) },
+                        { it.second?.getOrNull(1) },
+                        { it.second?.getOrNull(2) },
+                        { it.second?.getOrNull(3) },
+                        { it.second?.getOrNull(4) },
+                        { it.first.startTimeTitle }
+                    )
+                }
             )
+            .map { it.first }
     }
 
     @Suppress("Deprecation")
