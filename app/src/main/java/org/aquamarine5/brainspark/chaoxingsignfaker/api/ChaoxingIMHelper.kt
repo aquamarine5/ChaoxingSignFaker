@@ -434,7 +434,7 @@ object ChaoxingIMHelper {
         }.flatten()
             .distinctBy { it.activeId }
             .sortedWith(
-                compareBy(
+                compareByDescending(
                     { startTimeTitleSortKey(it.startTimeTitle) == null },
                     { startTimeTitleSortKey(it.startTimeTitle)?.getOrNull(0) },
                     { startTimeTitleSortKey(it.startTimeTitle)?.getOrNull(1) },
