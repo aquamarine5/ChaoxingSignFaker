@@ -540,20 +540,7 @@ fun SettingScreen(
                     } else {
                         isUnblockDialog = true
                     }
-                } else if (clickCount >= 2)
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        "orpheus://playlist/13697614404".toUri()
-                    ).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-
-                        if (context.packageManager.resolveActivity(this, 0) != null) {
-                            context.startActivity(this)
-                        } else {
-                            this.data = "https://music.163.com/playlist?id=13697614404".toUri()
-                            context.startActivity(this)
-                        }
-                    }
+                }
             }
         )
         var isUiDevelopedMode by remember { mutableStateOf(isDevelopedMode) }

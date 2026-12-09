@@ -102,6 +102,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.components.SaveFaceImagesDia
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SignOutRedirectTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SignPotentialWarningTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SponsorPopupDialog
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.SwitchToChaoxingAppUiStyleTipsDialog
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.cloneSessionGuard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.httpClientGuard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.toChaoxingLocationSignEntity
@@ -193,6 +194,7 @@ fun QRCodeSignScreen(
     val isSigning = remember { mutableStateOf(false) }
     var isMapRequired by remember { mutableStateOf(false) }
     var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
+    var isShowSwitchToChaoxingAppUiStyleTips by remember { mutableStateOf(false) }
     var signoffData by remember { mutableStateOf<ChaoxingSignOutEntity?>(null) }
     var captchaValidateParams by remember {
         mutableStateOf<CaptchaHandlerParams<ChaoxingQRCodeSigner>>(
@@ -220,6 +222,8 @@ fun QRCodeSignScreen(
                 !it.learntTooltips.saveFaceRecognitionImagesToLocal
             isDisplayQRCodeKeepScanningNewFeatureTips.value =
                 !it.learntTooltips.qrCodeSupportKeepScanning
+            isShowSwitchToChaoxingAppUiStyleTips =
+                !it.learntTooltips.showSwitchToChaoxingAppUiStyleTips
         }
         isFetchedFailure = runCatching {
             val data = if (destination.isCloneSession) {
@@ -1022,6 +1026,14 @@ fun QRCodeSignScreen(
                                         isQRCodeScanPause.value = false
                                         isQRCodeIllegal = false
                                     }
+                                }
+                                if (isShowSwitchToChaoxingAppUiStyleTips) {
+                                    SwitchToChaoxingAppUiStyleTipsDialog(
+                                        onSelect = { selected ->
+                                            isChaoxingAppUiStyle = selected
+                                            isShowSwitchToChaoxingAppUiStyleTips = false
+                                        }
+                                    )
                                 }
                                 QRCodeScanComponent(
                                     isQRCodeScanPause,

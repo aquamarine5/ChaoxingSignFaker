@@ -111,6 +111,7 @@ message LearntTooltip{
   bool qrCodeSupportKeepScanning = 11;
   bool supportConsistentDeviceCodeInOtherSession = 12;
   bool fetchGestureSignCodeDirectly = 13;
+  bool showSwitchToChaoxingAppUiStyleTips = 14;
 }
 
 message OtherUserTagType{

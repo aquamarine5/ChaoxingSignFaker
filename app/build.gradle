@@ -54,7 +54,7 @@ stackbricksConfig {
     }
     changelog =
             "由于最近学习通更新频繁，导致随地大小签也需要频繁更新，请大家及时更新哦！以下是更新日志：\n" +
-                    "# 1.20.2 更新：\n1. <b>*再次*更新适配了人脸识别的签到，现在不会提示签到环境异常了。</b>"+
+                    "# 1.20.2 更新：\n1. <b>*再次*更新适配了人脸识别的签到，现在不会提示签到环境异常了。</b\n\n>"+
                     "# 1.20.1 更新：\n1. <g>更新适配了人脸识别的签到，现在可能不会提示签到环境异常了。</g>\n\n" +
                     "# 1.20.0 更新：\n1. 测试性的加入了旧版本群聊内学习通签到的支持。\n2. 如果您在最近遇到了\"签到环境异常\"的问题，请尝试更新到此版本。\n\n"+
                     "# 1.19.4 更新：\n1. 当出现了\"同一设备不允许重复签到\"的异常时，现在会自动回退到随机的设备码进行重新签到。\n\n"+
@@ -84,8 +84,8 @@ android {
         applicationId = "org.aquamarine5.brainspark.chaoxingsignfaker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1_2002_1207
-        versionName = "1.20.2-beta3-261207"
+        versionCode = 1_2002_1209
+        versionName = "1.20.2-rc1-261209"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
