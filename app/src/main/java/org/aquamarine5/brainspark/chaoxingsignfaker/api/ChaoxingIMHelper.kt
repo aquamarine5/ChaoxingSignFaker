@@ -402,7 +402,11 @@ object ChaoxingIMHelper {
                     val messageBody = MessageBody.parseFrom(meta.field6)
                     resultList.add(meta to messageBody)
                 }
-                return@use parseIMMessageBody(scope, resultList, isCloneSession).distinctBy { it.activeId }
+                return@use parseIMMessageBody(
+                    scope,
+                    resultList,
+                    isCloneSession
+                ).distinctBy { it.activeId }
             }
         }
     }

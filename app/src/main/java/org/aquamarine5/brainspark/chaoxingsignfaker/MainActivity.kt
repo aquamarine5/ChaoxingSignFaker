@@ -149,6 +149,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingAnalyser
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalIsBottomBarVisible
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
@@ -260,8 +261,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val snackbarHostState = remember { SnackbarHostState() }
+            val isBottomBarVisible = remember { mutableStateOf(true) }
             ChaoxingSignFakerTheme {
-                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                CompositionLocalProvider(
+                    LocalSnackbarHostState provides snackbarHostState,
+                    LocalIsBottomBarVisible provides isBottomBarVisible
+                ) {
                     Scaffold(
                         snackbarHost = {
                             SnackbarHost(
@@ -281,7 +286,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             AnimatedVisibility(
-                                isNoBottomNavigationBar,
+                                isBottomBarVisible.value && isNoBottomNavigationBar,
                                 enter = expandVertically(),
                                 exit = shrinkVertically()
                             ) {
@@ -538,7 +543,9 @@ class MainActivity : ComponentActivity() {
                                                                 Toast.LENGTH_SHORT
                                                             ).show()
                                                         }
-                                                        LoginDestination(failureNetworkRedirectPhoneNumber = datastore.loginSession.phoneNumber)
+                                                        LoginDestination(
+                                                            failureNetworkRedirectPhoneNumber = datastore.loginSession.phoneNumber
+                                                        )
                                                     }
                                                 }
                                             }

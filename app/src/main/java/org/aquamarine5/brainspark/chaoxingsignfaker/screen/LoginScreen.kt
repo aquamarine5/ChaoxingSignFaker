@@ -84,8 +84,8 @@ fun LoginPage(
     navToCourseListDestination: () -> Unit
 ) {
     var phoneNumber by remember(destination.failureNetworkRedirectPhoneNumber) {
-    mutableStateOf(destination.failureNetworkRedirectPhoneNumber ?: "")
-}
+        mutableStateOf(destination.failureNetworkRedirectPhoneNumber ?: "")
+    }
     var password by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current

@@ -66,23 +66,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -101,14 +104,18 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalIsBottomBarVisible
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.displaySnackbar
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -124,6 +131,12 @@ fun QRCodeScanComponent(
     val cameraPermission = rememberPermissionState(android.Manifest.permission.CAMERA)
     val hapticFeedback = LocalHapticFeedback.current
     val snackbarHostState = LocalSnackbarHostState.current
+    val isBottomBarVisible = LocalIsBottomBarVisible.current
+    DisposableEffect(isChaoxingAppUiStyle, cameraPermission.status) {
+        isBottomBarVisible.value =
+            !(isChaoxingAppUiStyle && cameraPermission.status == PermissionStatus.Granted)
+        onDispose { isBottomBarVisible.value = true }
+    }
     if (cameraPermission.status == PermissionStatus.Granted) {
         val context = LocalContext.current
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -364,7 +377,7 @@ fun QRCodeScanComponent(
                     }
                 }
 
-                content()
+                if (!isChaoxingAppUiStyle) content()
             }
         }
     } else {
@@ -391,7 +404,7 @@ fun QRCodeScanComponent(
     }
 }
 
-private val chaoxingScanLineColor = ComposeColor(0xFF4CA0FA)
+private val chaoxingScanLinePeakAlpha = 0.85f
 
 @Composable
 private fun ChaoxingScanLine(modifier: Modifier = Modifier) {
@@ -401,40 +414,72 @@ private fun ChaoxingScanLine(modifier: Modifier = Modifier) {
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
+            repeatMode = RepeatMode.Restart
         )
     )
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val sigmaX = size.width * 0.238f
-        val sigmaY = 24.dp.toPx()
-        val radius = sigmaX * 3f
-        val bandHeight = 70.dp.toPx()
-        val bottomY = size.height * (0.16f + 0.58f * progress)
-        val colorStops = arrayOf(
-            0f to chaoxingScanLineColor.copy(alpha = 0.85f),
-            1f / 6f to chaoxingScanLineColor.copy(alpha = 0.751f),
-            2f / 6f to chaoxingScanLineColor.copy(alpha = 0.516f),
-            3f / 6f to chaoxingScanLineColor.copy(alpha = 0.276f),
-            4f / 6f to chaoxingScanLineColor.copy(alpha = 0.115f),
-            5f / 6f to chaoxingScanLineColor.copy(alpha = 0.037f),
-            1f to chaoxingScanLineColor.copy(alpha = 0.009f)
+    var bandSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val scanLineBitmap = remember(bandSize) {
+        if (bandSize == IntSize.Zero) null
+        else createChaoxingScanLineBitmap(
+            width = bandSize.width,
+            height = with(density) { 70.dp.roundToPx() },
+            sigmaXPx = bandSize.width * 0.238f,
+            sigmaYPx = with(density) { 24.dp.toPx() }
         )
-        withTransform({
-            clipRect(0f, bottomY - bandHeight, size.width, bottomY)
-            translate(size.width / 2f, bottomY)
-            scale(1f, sigmaY / sigmaX)
-        }) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colorStops = colorStops,
-                    center = Offset.Zero,
-                    radius = radius
-                ),
-                topLeft = Offset(-radius, -radius),
-                size = Size(radius * 2f, radius)
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { bandSize = it }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val bitmap = scanLineBitmap ?: return@Canvas
+            val bottomY = size.height * (0.16f + 0.58f * progress)
+            drawImage(
+                image = bitmap,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(bitmap.width, bitmap.height),
+                dstOffset = IntOffset(0, (bottomY - bitmap.height).roundToInt()),
+                dstSize = IntSize(bitmap.width, bitmap.height),
+                filterQuality = FilterQuality.Low
             )
         }
     }
+}
+
+private fun createChaoxingScanLineBitmap(
+    width: Int,
+    height: Int,
+    sigmaXPx: Float,
+    sigmaYPx: Float
+): ImageBitmap {
+    val alphaByX = FloatArray(width)
+    val centerX = width / 2f
+    val inverseTwoSigmaXSquared = 1f / (2f * sigmaXPx * sigmaXPx)
+    for (x in 0 until width) {
+        val offsetX = x - centerX
+        alphaByX[x] = exp(-offsetX * offsetX * inverseTwoSigmaXSquared)
+    }
+    val pixels = IntArray(width * height)
+    val inverseTwoSigmaYSquared = 1f / (2f * sigmaYPx * sigmaYPx)
+    var index = 0
+    for (y in 0 until height) {
+        val offsetY = height - y
+        val rowAlpha = exp(-offsetY * offsetY * inverseTwoSigmaYSquared)
+        for (x in 0 until width) {
+            val alpha = (rowAlpha * alphaByX[x] * chaoxingScanLinePeakAlpha * 255f)
+                .toInt().coerceIn(0, 255)
+            pixels[index++] =
+                (alpha shl 24) or (0x4C shl 16) or (0xA0 shl 8) or 0xFA
+        }
+    }
+    return android.graphics.Bitmap.createBitmap(
+        pixels,
+        width,
+        height,
+        android.graphics.Bitmap.Config.ARGB_8888
+    ).asImageBitmap()
 }
 
 @Composable

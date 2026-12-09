@@ -195,7 +195,8 @@ class ChaoxingHttpClient internal constructor(
             }
         }
 
-        @Deprecated("Use ChaoxingDeviceInfoHelper.randomizedDeviceCode() instead",
+        @Deprecated(
+            "Use ChaoxingDeviceInfoHelper.randomizedDeviceCode() instead",
             ReplaceWith("ChaoxingDeviceInfoHelper.randomizedDeviceCode()")
         )
         fun generateDeviceCode(): String = ChaoxingDeviceInfoHelper.randomizedDeviceCode()

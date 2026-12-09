@@ -28,6 +28,7 @@ object ChaoxingSignRoute : Interceptor {
                 .url(request.url.newBuilder().host(HOST_DATA_XXT).build())
                 .header("Host", HOST_ORIGIN)
                 .build()
+
             else -> return chain.proceed(request)
         }
         val fallbackRequest = request.newBuilder()

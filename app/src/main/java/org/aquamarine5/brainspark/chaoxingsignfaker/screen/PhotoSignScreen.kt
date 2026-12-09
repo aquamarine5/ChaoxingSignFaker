@@ -78,10 +78,10 @@ import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingAccountHelper
@@ -97,8 +97,8 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.components.CaptchaHandlerDia
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.CaptchaHandlerParams
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.CenterCircularProgressIndicator
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NetworkExceptionComponent
-import org.aquamarine5.brainspark.chaoxingsignfaker.components.OldSignVersionWarningTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NotReadyToSignNoticeComponent
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.OldSignVersionWarningTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.OtherUserSelectorComponent
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SignOutRedirectTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SignPotentialWarningTips
@@ -808,9 +808,17 @@ fun PhotoSignScreen(
                                                                     ) {
                                                                         Text(
                                                                             retakeIndex?.let {
-                                                                                "重新拍摄给 ${combinedUserList.getOrNull(it)} 签到的图片"
+                                                                                "重新拍摄给 ${
+                                                                                    combinedUserList.getOrNull(
+                                                                                        it
+                                                                                    )
+                                                                                } 签到的图片"
                                                                             }
-                                                                                ?: "拍摄给 ${combinedUserList.getOrNull(imageIndex)} 签到的图片"
+                                                                                ?: "拍摄给 ${
+                                                                                    combinedUserList.getOrNull(
+                                                                                        imageIndex
+                                                                                    )
+                                                                                } 签到的图片"
                                                                         )
                                                                     }
                                                                 }) { imageList ->
@@ -887,7 +895,8 @@ fun PhotoSignScreen(
                                                                                     hapticFeedback.performHapticFeedback(
                                                                                         HapticFeedbackType.ContextClick
                                                                                     )
-                                                                                    retakeIndex = index
+                                                                                    retakeIndex =
+                                                                                        index
                                                                                     isShowPhotoConfirmDialog =
                                                                                         false
                                                                                 }
@@ -938,30 +947,31 @@ fun PhotoSignScreen(
                                                                             )
                                                                         }
                                                                         LaunchedEffect(index) {
-                                                                            avatarModel = runCatching {
-                                                                                val puid =
-                                                                                    if (isSelfForSign && index == 0)
-                                                                                        ChaoxingHttpClient.instance!!.puid
-                                                                                    else
-                                                                                        otherUserSessionForSignList.filterNotNull()
-                                                                                            .getOrNull(
-                                                                                                if (isSelfForSign) index - 1 else index
+                                                                            avatarModel =
+                                                                                runCatching {
+                                                                                    val puid =
+                                                                                        if (isSelfForSign && index == 0)
+                                                                                            ChaoxingHttpClient.instance!!.puid
+                                                                                        else
+                                                                                            otherUserSessionForSignList.filterNotNull()
+                                                                                                .getOrNull(
+                                                                                                    if (isSelfForSign) index - 1 else index
+                                                                                                )
+                                                                                                ?.getSessionPuid(
+                                                                                                    context
+                                                                                                )
+                                                                                    puid?.let {
+                                                                                        ChaoxingAccountHelper.getCachedAvatar(
+                                                                                            context,
+                                                                                            it.toString(),
+                                                                                            ChaoxingAccountHelper.getAvatarUrl(
+                                                                                                it
                                                                                             )
-                                                                                            ?.getSessionPuid(
-                                                                                                context
-                                                                                            )
-                                                                                puid?.let {
-                                                                                    ChaoxingAccountHelper.getCachedAvatar(
-                                                                                        context,
-                                                                                        it.toString(),
-                                                                                        ChaoxingAccountHelper.getAvatarUrl(
-                                                                                            it
                                                                                         )
-                                                                                    )
-                                                                                }
-                                                                            }.onFailure {
-                                                                                if (it is CancellationException) throw it
-                                                                            }.getOrNull()
+                                                                                    }
+                                                                                }.onFailure {
+                                                                                    if (it is CancellationException) throw it
+                                                                                }.getOrNull()
                                                                         }
                                                                         AsyncImage(
                                                                             model = avatarModel,

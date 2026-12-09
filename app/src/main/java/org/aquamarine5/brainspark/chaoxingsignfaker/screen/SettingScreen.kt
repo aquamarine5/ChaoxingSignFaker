@@ -127,6 +127,7 @@ fun SettingScreen(
 
         fun currentClientName() =
             (ChaoxingHttpClient.cloneInstance ?: ChaoxingHttpClient.instance)?.name.orEmpty()
+
         var isShowSignoffDialog by remember { mutableStateOf(false) }
         var isBypassBlockedChecking by remember { mutableStateOf(false) }
         var isUnblockDialog by remember { mutableStateOf(false) }

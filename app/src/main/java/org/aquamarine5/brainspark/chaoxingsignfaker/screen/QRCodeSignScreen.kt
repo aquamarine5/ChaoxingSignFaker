@@ -1023,161 +1023,166 @@ fun QRCodeSignScreen(
                                         isQRCodeIllegal = false
                                     }
                                 }
-                                QRCodeScanComponent(isQRCodeScanPause, isQRCodeParsing, isChaoxingAppUiStyle = isChaoxingAppUiStyle, onClose = {
-                                    if (isQrContinuousActive) closeQRContinuousSigning()
-                                    else {
-                                        getQRCodeContinuation?.cancel()
-                                        getQRCodeContinuation = null
-                                        signStatus.forEach {
-                                            if (it.isSuccess.value == null) it.isLoading.value =
-                                                false
+                                QRCodeScanComponent(
+                                    isQRCodeScanPause,
+                                    isQRCodeParsing,
+                                    isChaoxingAppUiStyle = isChaoxingAppUiStyle,
+                                    onClose = {
+                                        if (isQrContinuousActive) closeQRContinuousSigning()
+                                        else {
+                                            getQRCodeContinuation?.cancel()
+                                            getQRCodeContinuation = null
+                                            signStatus.forEach {
+                                                if (it.isSuccess.value == null) it.isLoading.value =
+                                                    false
+                                            }
+                                            isSigning.value = false
+                                            isQRCodeParsing.value = false
+                                            isQRCodeScanPause.value = false
+                                            isQRCodeIllegal = false
+                                            isQRCodeScanning = false
                                         }
-                                        isSigning.value = false
-                                        isQRCodeParsing.value = false
-                                        isQRCodeScanPause.value = false
-                                        isQRCodeIllegal = false
-                                        isQRCodeScanning = false
-                                    }
-                                }, onScanResult = { result ->
-                                    if (isQrContinuousActive) {
+                                    },
+                                    onScanResult = { result ->
+                                        if (isQrContinuousActive) {
+                                            runCatching {
+                                                ChaoxingQRCodeSigner.parseQRCode(result)
+                                            }.onSuccess { parseResult ->
+                                                if (expiredEnc == null || parseResult.enc != expiredEnc) {
+                                                    isQRCodeIllegal = false
+                                                    latestEnc = parseResult
+                                                    encWaiter?.let { waiter ->
+                                                        if (waiter.isActive) {
+                                                            waiter.resume(parseResult)
+                                                            encWaiter = null
+                                                        }
+                                                    }
+                                                    if (lastCheckedEnc != parseResult.enc) {
+                                                        lastCheckedEnc = parseResult.enc
+                                                        coroutineScope.launch {
+                                                            if (signer.isQRCodeExpired(parseResult) == true)
+                                                                expiredEnc = parseResult.enc
+                                                        }
+                                                    }
+                                                }
+                                            }.onFailure {
+                                                it.printStackTrace()
+                                                (it as? ChaoxingQRCodeSigner.QRCodeParseException)?.let { exception ->
+                                                    if (isDevelopedMode)
+                                                        snackbarHost.displaySnackbar(
+                                                            exception.rawValue,
+                                                            coroutineScope
+                                                        )
+                                                    Log.w(
+                                                        "ChaoxingQRCodeSigner",
+                                                        exception.rawValue
+                                                    )
+                                                } ?: it.sentryReport()
+                                                isQRCodeIllegal = true
+                                                qrcodeIllegalText =
+                                                    it.message ?: "二维码解析失败，不是正确码。"
+                                                job?.cancel()
+                                                job = coroutineScope.launch {
+                                                    delay(2.seconds)
+                                                    if (latestEnc != null) isQRCodeIllegal = false
+                                                }
+                                            }
+                                            return@QRCodeScanComponent
+                                        }
+                                        if (getQRCodeContinuation?.isActive == true) {
+                                            val continuation = getQRCodeContinuation!!
+                                            getQRCodeContinuation = null
+                                            isQRCodeScanning = false
+                                            coroutineScope.launch {
+                                                continuation.resumeWith(runCatching {
+                                                    ChaoxingQRCodeSigner.parseQRCode(
+                                                        result
+                                                    ).also { parseResult ->
+                                                        requirePredictable(
+                                                            signer.isQRCodeExpired(parseResult) != true
+                                                        ) { "二维码已过期" }
+                                                    }
+                                                })
+                                            }
+                                            return@QRCodeScanComponent
+                                        }
+                                        isSigning.value = true
+                                        isQRCodeScanPause.value = true
+                                        isQRCodeParsing.value = true
                                         runCatching {
                                             ChaoxingQRCodeSigner.parseQRCode(result)
                                         }.onSuccess { parseResult ->
-                                            if (expiredEnc == null || parseResult.enc != expiredEnc) {
-                                                isQRCodeIllegal = false
-                                                latestEnc = parseResult
-                                                encWaiter?.let { waiter ->
-                                                    if (waiter.isActive) {
-                                                        waiter.resume(parseResult)
-                                                        encWaiter = null
+                                            coroutineScope.launch {
+                                                if (signer.isQRCodeExpired(parseResult) == true) {
+                                                    isQRCodeIllegal = true
+                                                    isQRCodeScanPause.value = true
+                                                    qrcodeIllegalText = "二维码已过期"
+                                                    hapticFeedback.performHapticFeedback(
+                                                        HapticFeedbackType.Reject
+                                                    )
+                                                    job?.cancel()
+                                                    job = coroutineScope.launch {
+                                                        delay(1.seconds)
+                                                        isQRCodeScanPause.value = false
+                                                        delay(1.seconds)
+                                                        isQRCodeIllegal = false
                                                     }
+                                                    return@launch
                                                 }
-                                                if (lastCheckedEnc != parseResult.enc) {
-                                                    lastCheckedEnc = parseResult.enc
-                                                    coroutineScope.launch {
-                                                        if (signer.isQRCodeExpired(parseResult) == true)
-                                                            expiredEnc = parseResult.enc
+                                                val pendingSelf =
+                                                    isSelfForSign && userSelections[0] && signStatus[0].isSuccess.value != true
+                                                val pendingOthers =
+                                                    signUserList.mapIndexed { index, session ->
+                                                        if (session != null && userSelections[index + 1] && signStatus[index + 1].isSuccess.value != true) session
+                                                        else null
                                                     }
+                                                if (!pendingSelf && pendingOthers.all { session -> session == null }) {
+                                                    isSigning.value = false
+                                                    isQRCodeScanning = false
+                                                    isQRCodeScanPause.value = true
+                                                    isQRCodeParsing.value = false
+                                                    return@launch
                                                 }
+                                                isQRCodeScanning = false
+                                                signHandler.startSigning(
+                                                    parseResult,
+                                                    pendingSelf,
+                                                    pendingOthers,
+                                                    hapticFeedback,
+                                                    coroutineScope,
+                                                    snackbarHost
+                                                )
                                             }
                                         }.onFailure {
                                             it.printStackTrace()
-                                            (it as? ChaoxingQRCodeSigner.QRCodeParseException)?.let { exception ->
-                                                if (isDevelopedMode)
-                                                    snackbarHost.displaySnackbar(
-                                                        exception.rawValue,
-                                                        coroutineScope
+                                            (it as? ChaoxingQRCodeSigner.QRCodeParseException).let { exception ->
+                                                if (exception == null)
+                                                    it.sentryReport()
+                                                else {
+                                                    if (isDevelopedMode)
+                                                        snackbarHost.displaySnackbar(
+                                                            exception.rawValue,
+                                                            coroutineScope
+                                                        )
+                                                    Log.w(
+                                                        "ChaoxingQRCodeSigner",
+                                                        exception.rawValue
                                                     )
-                                                Log.w(
-                                                    "ChaoxingQRCodeSigner",
-                                                    exception.rawValue
-                                                )
-                                            } ?: it.sentryReport()
+                                                }
+                                            }
                                             isQRCodeIllegal = true
+                                            isQRCodeScanPause.value = true
                                             qrcodeIllegalText =
                                                 it.message ?: "二维码解析失败，不是正确码。"
                                             job?.cancel()
                                             job = coroutineScope.launch {
-                                                delay(2.seconds)
-                                                if (latestEnc != null) isQRCodeIllegal = false
+                                                delay(1.seconds)
+                                                isQRCodeScanPause.value = false
+                                                delay(1.seconds)
+                                                isQRCodeIllegal = false
                                             }
                                         }
-                                        return@QRCodeScanComponent
-                                    }
-                                    if (getQRCodeContinuation?.isActive == true) {
-                                        val continuation = getQRCodeContinuation!!
-                                        getQRCodeContinuation = null
-                                        isQRCodeScanning = false
-                                        coroutineScope.launch {
-                                            continuation.resumeWith(runCatching {
-                                                ChaoxingQRCodeSigner.parseQRCode(
-                                                    result
-                                                ).also { parseResult ->
-                                                    requirePredictable(
-                                                        signer.isQRCodeExpired(parseResult) != true
-                                                    ) { "二维码已过期" }
-                                                }
-                                            })
-                                        }
-                                        return@QRCodeScanComponent
-                                    }
-                                    isSigning.value = true
-                                    isQRCodeScanPause.value = true
-                                    isQRCodeParsing.value = true
-                                    runCatching {
-                                        ChaoxingQRCodeSigner.parseQRCode(result)
-                                    }.onSuccess { parseResult ->
-                                        coroutineScope.launch {
-                                            if (signer.isQRCodeExpired(parseResult) == true) {
-                                                isQRCodeIllegal = true
-                                                isQRCodeScanPause.value = true
-                                                qrcodeIllegalText = "二维码已过期"
-                                                hapticFeedback.performHapticFeedback(
-                                                    HapticFeedbackType.Reject
-                                                )
-                                                job?.cancel()
-                                                job = coroutineScope.launch {
-                                                    delay(1.seconds)
-                                                    isQRCodeScanPause.value = false
-                                                    delay(1.seconds)
-                                                    isQRCodeIllegal = false
-                                                }
-                                                return@launch
-                                            }
-                                            val pendingSelf =
-                                                isSelfForSign && userSelections[0] && signStatus[0].isSuccess.value != true
-                                            val pendingOthers =
-                                                signUserList.mapIndexed { index, session ->
-                                                    if (session != null && userSelections[index + 1] && signStatus[index + 1].isSuccess.value != true) session
-                                                    else null
-                                                }
-                                            if (!pendingSelf && pendingOthers.all { session -> session == null }) {
-                                                isSigning.value = false
-                                                isQRCodeScanning = false
-                                                isQRCodeScanPause.value = true
-                                                isQRCodeParsing.value = false
-                                                return@launch
-                                            }
-                                            isQRCodeScanning = false
-                                            signHandler.startSigning(
-                                                parseResult,
-                                                pendingSelf,
-                                                pendingOthers,
-                                                hapticFeedback,
-                                                coroutineScope,
-                                                snackbarHost
-                                            )
-                                        }
-                                    }.onFailure {
-                                        it.printStackTrace()
-                                        (it as? ChaoxingQRCodeSigner.QRCodeParseException).let { exception ->
-                                            if (exception == null)
-                                                it.sentryReport()
-                                            else {
-                                                if (isDevelopedMode)
-                                                    snackbarHost.displaySnackbar(
-                                                        exception.rawValue,
-                                                        coroutineScope
-                                                    )
-                                                Log.w(
-                                                    "ChaoxingQRCodeSigner",
-                                                    exception.rawValue
-                                                )
-                                            }
-                                        }
-                                        isQRCodeIllegal = true
-                                        isQRCodeScanPause.value = true
-                                        qrcodeIllegalText =
-                                            it.message ?: "二维码解析失败，不是正确码。"
-                                        job?.cancel()
-                                        job = coroutineScope.launch {
-                                            delay(1.seconds)
-                                            isQRCodeScanPause.value = false
-                                            delay(1.seconds)
-                                            isQRCodeIllegal = false
-                                        }
-                                    }
-                                }) {
+                                    }) {
                                     Column(
                                         modifier = Modifier
                                             .offset(y = Dp(resources.displayMetrics.run {
@@ -1254,9 +1259,13 @@ fun QRCodeSignScreen(
                                                 signStatus.getOrNull(outerStatusIndex)?.isSuccess?.value == true
                                             val isDarkTheme = isSystemInDarkTheme()
                                             val queueChipBackground =
-                                                if (isDarkTheme) Color(0xCC1C1C1C) else Color(0xCCFFFFFF)
+                                                if (isDarkTheme) Color(0xCC1C1C1C) else Color(
+                                                    0xCCFFFFFF
+                                                )
                                             val queueChipBorder =
-                                                if (isDarkTheme) Color(0xFFBBBBBB) else Color(0xFF444444)
+                                                if (isDarkTheme) Color(0xFFBBBBBB) else Color(
+                                                    0xFF444444
+                                                )
                                             val queueChipContent =
                                                 if (isDarkTheme) Color.White else Color.Black
                                             Row(

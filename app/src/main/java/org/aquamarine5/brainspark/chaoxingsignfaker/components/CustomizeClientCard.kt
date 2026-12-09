@@ -266,7 +266,10 @@ fun CustomizeClientCard(onClose: (() -> Unit)? = null) {
                         onValueChange = { customUserAgent = it },
                         label = { Text("输入自定义 UserAgent") },
                         isError = !ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent),
-                        supportingText = if (!ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent)) {
+                        supportingText = if (!ChaoxingDeviceInfoHelper.isValidUserAgent(
+                                customUserAgent
+                            )
+                        ) {
                             { Text("UserAgent只能包含可打印ASCII字符") }
                         } else null,
                         modifier = Modifier
@@ -307,10 +310,15 @@ fun CustomizeClientCard(onClose: (() -> Unit)? = null) {
             val snackbarHostState = LocalSnackbarHostState.current
             Button(
                 enabled = !isSaving &&
-                        (selectedOption != null || ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent)),
+                        (selectedOption != null || ChaoxingDeviceInfoHelper.isValidUserAgent(
+                            customUserAgent
+                        )),
                 onClick = {
                     if (isSaving) return@Button
-                    if (selectedOption == null && !ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent)) {
+                    if (selectedOption == null && !ChaoxingDeviceInfoHelper.isValidUserAgent(
+                            customUserAgent
+                        )
+                    ) {
                         snackbarHostState.displaySnackbar(
                             "UserAgent只能包含可打印ASCII字符",
                             coroutineScope

@@ -101,6 +101,7 @@ import kotlinx.coroutines.withContext
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.FontGilroy
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalIsBottomBarVisible
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.decodeCapturedBitmap
@@ -126,6 +127,12 @@ fun CameraComponent(
     val hapticFeedback = LocalHapticFeedback.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val isBottomBarVisible = LocalIsBottomBarVisible.current
+    DisposableEffect(isChaoxingAppUiStyle, cameraPermission.status) {
+        isBottomBarVisible.value =
+            !(isChaoxingAppUiStyle && cameraPermission.status == PermissionStatus.Granted)
+        onDispose { isBottomBarVisible.value = true }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -476,7 +483,7 @@ fun CameraComponent(
                     Icon(painterResource(R.drawable.ic_switch_camera), null, tint = Color.White)
                 }
             }
-            content?.let {
+            if (!isChaoxingAppUiStyle) content?.let {
                 Column(
                     modifier = Modifier
                         .padding(12.dp)
