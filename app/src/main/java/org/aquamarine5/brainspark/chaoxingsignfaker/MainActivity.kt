@@ -155,6 +155,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.isDevelopedMode
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.installBaiduMapGlCrashGuard
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.sentryReport
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.toastReport
 import org.aquamarine5.brainspark.stackbricks.StackbricksPolicy
@@ -239,6 +240,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        installBaiduMapGlCrashGuard()
         UMengHelper.preInit(this)
         enableEdgeToEdge()
         setContent {

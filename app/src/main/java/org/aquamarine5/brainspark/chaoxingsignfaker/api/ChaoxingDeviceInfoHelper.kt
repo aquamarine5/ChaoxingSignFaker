@@ -169,10 +169,12 @@ object ChaoxingDeviceInfoHelper {
                 )
             }
         }.getOrNull()
-        val androidId = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ANDROID_ID
-        ).orEmpty()
+        val androidId = runCatching {
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ANDROID_ID
+            )
+        }.getOrNull().orEmpty()
         val deviceUniqueId =
             sha256("${chaoxingClientInfo.packageName}:$androidId:${Build.FINGERPRINT}")
         val metrics = context.resources.displayMetrics

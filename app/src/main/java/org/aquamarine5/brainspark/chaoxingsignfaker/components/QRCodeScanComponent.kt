@@ -249,7 +249,16 @@ fun QRCodeScanComponent(
                             }
                         })
 
-                    controller.bindToLifecycle(lifecycleOwner)
+                    runCatching {
+                        controller.bindToLifecycle(lifecycleOwner)
+                    }.onFailure { throwable ->
+                        throwable.snackbarReport(
+                            snackbarHostState,
+                            coroutineScope,
+                            "二维码扫描初始化失败",
+                            hapticFeedback
+                        )
+                    }
                 }, cameraExecutor)
                 onDispose {
                     barcodeScanner.close()

@@ -8,6 +8,7 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.utilities
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.os.Looper
 import android.os.NetworkOnMainThreadException
 import android.widget.Toast
 import androidx.compose.material3.SnackbarDuration
@@ -245,6 +246,18 @@ fun Throwable.sentryReport() {
     if (this is ActivityNotFoundException) return
     if (getThisOrCauseNetworkExceptionMessage() != null) return
     Sentry.captureException(this)
+}
+
+fun installBaiduMapGlCrashGuard() {
+    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+        val isBaiduMapGlConfigNotInitialized = thread !== Looper.getMainLooper().thread &&
+            throwable is RuntimeException &&
+            throwable.message == "mEglConfig not initialized"
+        if (!isBaiduMapGlConfigNotInitialized) {
+            previousHandler?.uncaughtException(thread, throwable)
+        }
+    }
 }
 
 val Throwable.isSessionObsoletedCausing: Boolean

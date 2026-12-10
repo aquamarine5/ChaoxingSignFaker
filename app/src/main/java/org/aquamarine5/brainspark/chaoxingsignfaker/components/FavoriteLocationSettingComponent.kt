@@ -29,6 +29,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -47,6 +48,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.baidu.location.BDAbstractLocationListener
 import com.baidu.location.BDLocation
 import com.baidu.location.LocationClient
@@ -323,6 +327,26 @@ fun FavoriteLocationSettingComponent(modifier: Modifier = Modifier) {
                 })
             }
         }
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(baiduMap, lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> baiduMap.onResume()
+                    Lifecycle.Event.ON_PAUSE -> baiduMap.onPause()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                runCatching {
+                    baiduMap.map.isMyLocationEnabled = false
+                    baiduMap.onDestroy()
+                }
+                locationClient.stop()
+                geoCoder.destroy()
+            }
+        }
         LaunchedEffect(Unit) {
             locationClient.start()
             context.chaoxingDataStore.data.first().let { data ->
@@ -552,17 +576,7 @@ fun FavoriteLocationSettingComponent(modifier: Modifier = Modifier) {
                 AndroidView(
                     factory = {
                         baiduMap
-                    }, modifier = Modifier.zIndex(0f), onRelease = {
-                        runCatching {
-                            it.onDestroy()
-                            it.map.isMyLocationEnabled = false
-                        }
-                        it.removeAllViews()
-                        locationClient.stop()
-                        geoCoder.destroy()
-                    }, onReset = {
-                        it.onResume()
-                    }
+                    }, modifier = Modifier.zIndex(0f)
                 )
             }
         }

@@ -162,17 +162,31 @@ fun CameraComponent(
                     isPictureResultDelivered = false
                 }
             }
+            fun bindCamera(cameraProvider: ProcessCameraProvider, selector: CameraSelector) =
+                runCatching {
+                    cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
+                }
             DisposableEffect(lifecycleOwner) {
                 future.addListener({
                     val cameraProvider = future.get()
                     cameraProvider.unbindAll()
                     preview.surfaceProvider = previewView.surfaceProvider
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        if (isBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA,
-                        preview,
-                        imageCapture
-                    )
+                    val requestedSelector =
+                        if (isBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                    val fallbackSelector =
+                        if (isBackCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    bindCamera(cameraProvider, requestedSelector).onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        bindCamera(cameraProvider, fallbackSelector).onFailure { fallbackThrowable ->
+                            if (fallbackThrowable is CancellationException) throw fallbackThrowable
+                            throwable.snackbarReport(
+                                snackbarHost,
+                                coroutineScope,
+                                "相机初始化失败",
+                                hapticFeedback
+                            )
+                        }
+                    }
                 }, ContextCompat.getMainExecutor(application))
 
                 onDispose {
@@ -403,16 +417,27 @@ fun CameraComponent(
             }
             val onSwitchCameraClick = {
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-                future.get().let {
-                    it.unbindAll()
-                    it.bindToLifecycle(
-                        lifecycleOwner,
-                        if (isBackCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA,
-                        preview,
-                        imageCapture
-                    )
+                val targetSelector =
+                    if (isBackCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                val previousSelector =
+                    if (isBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                future.get().let { cameraProvider ->
+                    cameraProvider.unbindAll()
+                    bindCamera(cameraProvider, targetSelector).onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        bindCamera(cameraProvider, previousSelector)
+                        throwable.snackbarReport(
+                            snackbarHost,
+                            coroutineScope,
+                            "切换相机失败",
+                            hapticFeedback
+                        )
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.Reject)
+                    }.onSuccess {
+                        isBackCamera = isBackCamera.not()
+                    }
                 }
-                isBackCamera = isBackCamera.not()
+                Unit
             }
             val onShutterClick = {
                 if (!isCapturing && !isPictureResultDelivered) {
