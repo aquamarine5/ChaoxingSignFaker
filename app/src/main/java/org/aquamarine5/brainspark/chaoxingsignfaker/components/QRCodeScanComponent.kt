@@ -26,16 +26,30 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -52,17 +66,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -75,20 +104,25 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalIsBottomBarVisible
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.displaySnackbar
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun QRCodeScanComponent(
     isPause: MutableState<Boolean>,
     isLoading: MutableState<Boolean>,
+    isChaoxingAppUiStyle: Boolean = false,
     onClose: () -> Unit,
     onScanResult: (Barcode) -> Unit,
     content: @Composable BoxScope.() -> Unit
@@ -97,6 +131,12 @@ fun QRCodeScanComponent(
     val cameraPermission = rememberPermissionState(android.Manifest.permission.CAMERA)
     val hapticFeedback = LocalHapticFeedback.current
     val snackbarHostState = LocalSnackbarHostState.current
+    val isBottomBarVisible = LocalIsBottomBarVisible.current
+    DisposableEffect(isChaoxingAppUiStyle, cameraPermission.status) {
+        isBottomBarVisible.value =
+            !(isChaoxingAppUiStyle && cameraPermission.status == PermissionStatus.Granted)
+        onDispose { isBottomBarVisible.value = true }
+    }
     if (cameraPermission.status == PermissionStatus.Granted) {
         val context = LocalContext.current
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -191,10 +231,12 @@ fun QRCodeScanComponent(
                                     return@MlKitAnalyzer
                                 }
                                 val barcode = barcodeResult[0]
-                                qrCodeDrawable.updateBoundingBox(barcode.boundingBox)
-                                if (!isQrCodeOverlayAdded.value) {
-                                    previewView.overlay.add(qrCodeDrawable)
-                                    isQrCodeOverlayAdded.value = true
+                                if (!isChaoxingAppUiStyle) {
+                                    qrCodeDrawable.updateBoundingBox(barcode.boundingBox)
+                                    if (!isQrCodeOverlayAdded.value) {
+                                        previewView.overlay.add(qrCodeDrawable)
+                                        isQrCodeOverlayAdded.value = true
+                                    }
                                 }
                                 if (!isPause.value) {
                                     val rawValue = barcode.rawValue
@@ -207,7 +249,16 @@ fun QRCodeScanComponent(
                             }
                         })
 
-                    controller.bindToLifecycle(lifecycleOwner)
+                    runCatching {
+                        controller.bindToLifecycle(lifecycleOwner)
+                    }.onFailure { throwable ->
+                        throwable.snackbarReport(
+                            snackbarHostState,
+                            coroutineScope,
+                            "二维码扫描初始化失败",
+                            hapticFeedback
+                        )
+                    }
                 }, cameraExecutor)
                 onDispose {
                     barcodeScanner.close()
@@ -218,12 +269,15 @@ fun QRCodeScanComponent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(if (isChaoxingAppUiStyle) ComposeColor.Black else MaterialTheme.colorScheme.background)
             ) {
                 if (isLoading.value) {
                     CenterCircularProgressIndicator()
                 }
-                Column(
+                if (isChaoxingAppUiStyle) {
+                    ChaoxingScanLine(modifier = Modifier.zIndex(1f))
+                }
+                if (!isChaoxingAppUiStyle) Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .zIndex(1f)
@@ -307,20 +361,32 @@ fun QRCodeScanComponent(
                         .fillMaxSize()
                         .zIndex(0f)
                 )
-                Button(
-                    onClick = {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        onClose()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .offset(y = 20.dp)
-                ) {
-                    Icon(painterResource(R.drawable.ic_arrow_left), "返回")
+                if (isChaoxingAppUiStyle) {
+                    ChaoxingScannerTopBar(
+                        onClose = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(1f)
+                    )
+                } else {
+                    Button(
+                        onClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .offset(y = 20.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.ic_arrow_left), "返回")
+                    }
                 }
 
-                content()
+                if (!isChaoxingAppUiStyle) content()
             }
         }
     } else {
@@ -343,6 +409,132 @@ fun QRCodeScanComponent(
             }) {
                 Text("点击获取权限")
             }
+        }
+    }
+}
+
+private val chaoxingScanLinePeakAlpha = 0.85f
+
+@Composable
+private fun ChaoxingScanLine(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition()
+    val progress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        )
+    )
+    var bandSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val scanLineBitmap = remember(bandSize) {
+        if (bandSize == IntSize.Zero) null
+        else createChaoxingScanLineBitmap(
+            width = bandSize.width,
+            height = with(density) { 70.dp.roundToPx() },
+            sigmaXPx = bandSize.width * 0.238f,
+            sigmaYPx = with(density) { 24.dp.toPx() }
+        )
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { bandSize = it }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val bitmap = scanLineBitmap ?: return@Canvas
+            val bottomY = size.height * (0.16f + 0.58f * progress)
+            drawImage(
+                image = bitmap,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(bitmap.width, bitmap.height),
+                dstOffset = IntOffset(0, (bottomY - bitmap.height).roundToInt()),
+                dstSize = IntSize(bitmap.width, bitmap.height),
+                filterQuality = FilterQuality.Low
+            )
+        }
+    }
+}
+
+private fun createChaoxingScanLineBitmap(
+    width: Int,
+    height: Int,
+    sigmaXPx: Float,
+    sigmaYPx: Float
+): ImageBitmap {
+    val alphaByX = FloatArray(width)
+    val centerX = width / 2f
+    val inverseTwoSigmaXSquared = 1f / (2f * sigmaXPx * sigmaXPx)
+    for (x in 0 until width) {
+        val offsetX = x - centerX
+        alphaByX[x] = exp(-offsetX * offsetX * inverseTwoSigmaXSquared)
+    }
+    val pixels = IntArray(width * height)
+    val inverseTwoSigmaYSquared = 1f / (2f * sigmaYPx * sigmaYPx)
+    var index = 0
+    for (y in 0 until height) {
+        val offsetY = height - y
+        val rowAlpha = exp(-offsetY * offsetY * inverseTwoSigmaYSquared)
+        for (x in 0 until width) {
+            val alpha = (rowAlpha * alphaByX[x] * chaoxingScanLinePeakAlpha * 255f)
+                .toInt().coerceIn(0, 255)
+            pixels[index++] =
+                (alpha shl 24) or (0x4C shl 16) or (0xA0 shl 8) or 0xFA
+        }
+    }
+    return android.graphics.Bitmap.createBitmap(
+        pixels,
+        width,
+        height,
+        android.graphics.Bitmap.Config.ARGB_8888
+    ).asImageBitmap()
+}
+
+@Composable
+private fun ChaoxingScannerTopBar(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Spacer(
+            modifier = Modifier.height(
+                WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(56.dp)
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(width = 9.dp, height = 18.dp)) {
+                    val path = Path().apply {
+                        moveTo(size.width, 0f)
+                        lineTo(0f, size.height / 2f)
+                        lineTo(size.width, size.height)
+                    }
+                    drawPath(
+                        path = path,
+                        color = ComposeColor.White,
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
+            }
+            Text(
+                text = "扫一扫",
+                color = ComposeColor.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
     }
 }

@@ -2987,9 +2987,18 @@ fun OtherUserScreen(
                                                                 else if (isDeviceCodeConsistent) "已绑定统一设备码"
                                                                 else "使用固定随机设备码",
                                                                 tint = when {
-                                                                    isDeviceCodeDuplicated -> Color(0xFFFF9800)
-                                                                    isDeviceInformationOutdated -> Color(0xFFC08EAF)
-                                                                    isDeviceCodeConsistent -> Color(0xFF4CAF50)
+                                                                    isDeviceCodeDuplicated -> Color(
+                                                                        0xFFFF9800
+                                                                    )
+
+                                                                    isDeviceInformationOutdated -> Color(
+                                                                        0xFFC08EAF
+                                                                    )
+
+                                                                    isDeviceCodeConsistent -> Color(
+                                                                        0xFF4CAF50
+                                                                    )
+
                                                                     else -> Color(0xFFFF9800)
                                                                 },
                                                                 modifier = Modifier

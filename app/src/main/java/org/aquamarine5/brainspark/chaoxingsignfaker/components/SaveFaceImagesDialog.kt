@@ -60,12 +60,12 @@ fun SaveFaceImagesDialog(
                 isSaving = true
                 coroutineScope.launch {
                     faceRecognitionData.newImagePhones.toList().forEach { phoneNumber ->
-                        faceRecognitionData.capturedBitmaps[phoneNumber]?.let { bitmap ->
+                        faceRecognitionData.capturedBitmaps[phoneNumber]?.let { images ->
                             runCatching {
                                 val savedImage = ChaoxingFaceHelper.saveFaceImage(
                                     ChaoxingHttpRequesterPool.getRequester(context, phoneNumber),
                                     context,
-                                    bitmap,
+                                    images.second,
                                     phoneNumber
                                 )
                                 runCatching {

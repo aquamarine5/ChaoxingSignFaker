@@ -185,6 +185,10 @@ fun CourseListScreen(
     }
     val isCaptchaAutoResolveLearntTooltip = rememberSaveable { mutableStateOf(false) }
     var isQRCodeScanning by remember { mutableStateOf(false) }
+    var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        isChaoxingAppUiStyle = context.chaoxingDataStore.data.first().preferences.isChaoxingAppUiStyle
+    }
     val isQRCodeScanPause = remember { mutableStateOf(false) }
     val isQRCodeResolving = remember { mutableStateOf(false) }
     val closeQRCodeScanner = {
@@ -280,7 +284,11 @@ fun CourseListScreen(
                             )
                             activitiesData.addAll(fetchedCourses.filter {
                                 preferredClassIds.contains(it.classId)
-                            }.map { it.apply { isPreferred.value = true } } + fetchedCourses.filter {
+                            }.map {
+                                it.apply {
+                                    isPreferred.value = true
+                                }
+                            } + fetchedCourses.filter {
                                 !preferredClassIds.contains(it.classId)
                             })
                             launch {
@@ -659,7 +667,8 @@ fun CourseListScreen(
                                                         autoSize = TextAutoSize.StepBased(
                                                             minFontSize = 10.sp,
                                                             maxFontSize = 14.sp
-                                                        )
+                                                        ),
+                                                        lineHeight = 15.sp
                                                     )
                                                 }
                                             }
@@ -691,7 +700,8 @@ fun CourseListScreen(
                                                         autoSize = TextAutoSize.StepBased(
                                                             minFontSize = 10.sp,
                                                             maxFontSize = 14.sp
-                                                        )
+                                                        ),
+                                                        lineHeight = 15.sp
                                                     )
                                                 }
                                             }
@@ -1025,6 +1035,7 @@ fun CourseListScreen(
             QRCodeScanComponent(
                 isPause = isQRCodeScanPause,
                 isLoading = isQRCodeResolving,
+                isChaoxingAppUiStyle = isChaoxingAppUiStyle,
                 onClose = closeQRCodeScanner,
                 onScanResult = { barcode ->
                     if (isQRCodeScanPause.value) return@QRCodeScanComponent

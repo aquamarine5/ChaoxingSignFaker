@@ -169,10 +169,12 @@ object ChaoxingDeviceInfoHelper {
                 )
             }
         }.getOrNull()
-        val androidId = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ANDROID_ID
-        ).orEmpty()
+        val androidId = runCatching {
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ANDROID_ID
+            )
+        }.getOrNull().orEmpty()
         val deviceUniqueId =
             sha256("${chaoxingClientInfo.packageName}:$androidId:${Build.FINGERPRINT}")
         val metrics = context.resources.displayMetrics
@@ -193,7 +195,7 @@ object ChaoxingDeviceInfoHelper {
             .fluentPut("hardware", Build.HARDWARE.orEmpty())
             .fluentPut("model", resolvedModel ?: Build.MODEL.orEmpty())
             .fluentPut("cpu_ar", Build.SUPPORTED_ABIS.joinToString(","))
-            .fluentPut("app_name", context.packageName)
+            .fluentPut("app_name", chaoxingClientInfo.packageName)
             .fluentPut("app_ver", packageInfo?.versionName ?: "6.7.5")
             .fluentPut(
                 "versionCode",

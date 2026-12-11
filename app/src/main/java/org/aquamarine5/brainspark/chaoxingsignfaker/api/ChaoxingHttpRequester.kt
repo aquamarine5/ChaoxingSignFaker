@@ -250,18 +250,18 @@ open class ChaoxingHttpRequester internal constructor(
                         }
                     )
                 }.retryOnConnectionFailure(true).build().apply {
-                cookieJar.saveFromResponse(
-                    HttpUrl.Builder().scheme("https").host("chaoxing.com")
-                        .encodedPath("/fanyalogin").build(),
-                    session.cookiesList.map {
-                        Cookie.Builder()
-                            .value(it.value)
-                            .name(it.name)
-                            .domain(it.host)
-                            .build()
-                    }
-                )
-            }
+                    cookieJar.saveFromResponse(
+                        HttpUrl.Builder().scheme("https").host("chaoxing.com")
+                            .encodedPath("/fanyalogin").build(),
+                        session.cookiesList.map {
+                            Cookie.Builder()
+                                .value(it.value)
+                                .name(it.name)
+                                .domain(it.host)
+                                .build()
+                        }
+                    )
+                }
             val (resolvedPuid, resolvedFid) = resolveOtherUserIdentity(
                 okHttpClient,
                 session,
@@ -311,18 +311,18 @@ open class ChaoxingHttpRequester internal constructor(
                         }
                     )
                 }.retryOnConnectionFailure(true).build().apply {
-                cookieJar.saveFromResponse(
-                    HttpUrl.Builder().scheme("https").host("chaoxing.com")
-                        .encodedPath("/fanyalogin").build(),
-                    session.cookiesList.map { cookie ->
-                        Cookie.Builder()
-                            .name(cookie.name)
-                            .value(cookie.value)
-                            .domain(cookie.host)
-                            .build()
-                    }
-                )
-            }
+                    cookieJar.saveFromResponse(
+                        HttpUrl.Builder().scheme("https").host("chaoxing.com")
+                            .encodedPath("/fanyalogin").build(),
+                        session.cookiesList.map { cookie ->
+                            Cookie.Builder()
+                                .name(cookie.name)
+                                .value(cookie.value)
+                                .domain(cookie.host)
+                                .build()
+                        }
+                    )
+                }
             val (resolvedPuid, resolvedFid) = resolveLoginIdentity(okHttpClient, session, context)
             return ChaoxingHttpRequester(
                 okHttpClient,

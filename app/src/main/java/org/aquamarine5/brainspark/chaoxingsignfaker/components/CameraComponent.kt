@@ -27,18 +27,23 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,8 +71,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -92,6 +101,7 @@ import kotlinx.coroutines.withContext
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.FontGilroy
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalIsBottomBarVisible
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.decodeCapturedBitmap
@@ -109,16 +119,24 @@ fun CameraComponent(
     content: @Composable (() -> Unit)? = null,
     onNextPhoto: (() -> Unit)? = null,
     isDefaultBackCamera: Boolean = true,
+    isChaoxingAppUiStyle: Boolean = false,
+    onBack: (() -> Unit)? = null,
     onPictureResult: (List<Bitmap>) -> Unit
 ) {
     val cameraPermission = rememberPermissionState(android.Manifest.permission.CAMERA)
     val hapticFeedback = LocalHapticFeedback.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val isBottomBarVisible = LocalIsBottomBarVisible.current
+    DisposableEffect(isChaoxingAppUiStyle, cameraPermission.status) {
+        isBottomBarVisible.value =
+            !(isChaoxingAppUiStyle && cameraPermission.status == PermissionStatus.Granted)
+        onDispose { isBottomBarVisible.value = true }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (isChaoxingAppUiStyle) Color.Black else MaterialTheme.colorScheme.background)
     ) {
         val snackbarHost = LocalSnackbarHostState.current
         if (cameraPermission.status == PermissionStatus.Granted) {
@@ -144,17 +162,31 @@ fun CameraComponent(
                     isPictureResultDelivered = false
                 }
             }
+            fun bindCamera(cameraProvider: ProcessCameraProvider, selector: CameraSelector) =
+                runCatching {
+                    cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
+                }
             DisposableEffect(lifecycleOwner) {
                 future.addListener({
                     val cameraProvider = future.get()
                     cameraProvider.unbindAll()
                     preview.surfaceProvider = previewView.surfaceProvider
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        if (isBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA,
-                        preview,
-                        imageCapture
-                    )
+                    val requestedSelector =
+                        if (isBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                    val fallbackSelector =
+                        if (isBackCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    bindCamera(cameraProvider, requestedSelector).onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        bindCamera(cameraProvider, fallbackSelector).onFailure { fallbackThrowable ->
+                            if (fallbackThrowable is CancellationException) throw fallbackThrowable
+                            throwable.snackbarReport(
+                                snackbarHost,
+                                coroutineScope,
+                                "相机初始化失败",
+                                hapticFeedback
+                            )
+                        }
+                    }
                 }, ContextCompat.getMainExecutor(application))
 
                 onDispose {
@@ -276,7 +308,7 @@ fun CameraComponent(
                     }
                 }
             }
-            Box(modifier = Modifier.fillMaxSize()) {
+            if (!isChaoxingAppUiStyle) Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     verticalArrangement = Arrangement.Bottom,
                     horizontalAlignment = Alignment.End,
@@ -383,40 +415,32 @@ fun CameraComponent(
 
                 }
             }
-            Box(
-                modifier = Modifier
-                    .padding(12.dp)
-                    .zIndex(1f)
-                    .align(Alignment.TopEnd)
-            ) {
-                IconButton(onClick = {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    future.get().let {
-                        it.unbindAll()
-                        it.bindToLifecycle(
-                            lifecycleOwner,
-                            if (isBackCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA,
-                            preview,
-                            imageCapture
+            val onSwitchCameraClick = {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                val targetSelector =
+                    if (isBackCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                val previousSelector =
+                    if (isBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                future.get().let { cameraProvider ->
+                    cameraProvider.unbindAll()
+                    bindCamera(cameraProvider, targetSelector).onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        bindCamera(cameraProvider, previousSelector)
+                        throwable.snackbarReport(
+                            snackbarHost,
+                            coroutineScope,
+                            "切换相机失败",
+                            hapticFeedback
                         )
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.Reject)
+                    }.onSuccess {
+                        isBackCamera = isBackCamera.not()
                     }
-                    isBackCamera = isBackCamera.not()
-                }) {
-                    Icon(painterResource(R.drawable.ic_switch_camera), null, tint = Color.White)
                 }
+                Unit
             }
-            content?.let {
-                Column(
-                    modifier = Modifier
-                        .padding(12.dp)
-                        .align(Alignment.TopStart)
-                ) {
-                    it()
-                }
-            }
-            Surface(
-                onClick = {
-                    if (isCapturing || isPictureResultDelivered) return@Surface
+            val onShutterClick = {
+                if (!isCapturing && !isPictureResultDelivered) {
                     isCapturing = true
                     imageCapture.takePicture(
                         ContextCompat.getMainExecutor(application),
@@ -465,28 +489,120 @@ fun CameraComponent(
                                 super.onError(exception)
                             }
                         })
-                }, color = Color.White,
-                shape = CircleShape,
+                }
+            }
+            Box(
                 modifier = Modifier
-                    .padding(18.dp, 100.dp)
-                    .size(70.dp)
-                    .align(Alignment.BottomCenter)
+                    .padding(
+                        top = if (isChaoxingAppUiStyle) WindowInsets.statusBars.asPaddingValues()
+                            .calculateTopPadding() + 14.dp else 12.dp,
+                        end = if (isChaoxingAppUiStyle) 8.dp else 12.dp
+                    )
+                    .zIndex(1f)
+                    .align(Alignment.TopEnd)
             ) {
-                if (pictureCount > 1)
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                IconButton(
+                    onClick = onSwitchCameraClick,
+                    modifier = if (isChaoxingAppUiStyle) Modifier.size(48.dp) else Modifier
+                ) {
+                    Icon(painterResource(R.drawable.ic_switch_camera), null, tint = Color.White)
+                }
+            }
+            if (!isChaoxingAppUiStyle) content?.let {
+                Column(
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .align(Alignment.TopStart)
+                ) {
+                    it()
+                }
+            }
+            if (isChaoxingAppUiStyle) {
+                Box(
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 64.dp)
+                        .size(79.dp)
+                        .background(Color(0xFF686868), CircleShape)
+                        .clickable(onClick = onShutterClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .background(Color.White, CircleShape),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Crossfade(needTakePictureCount) {
-                            Text(
-                                text = it.toString(),
-                                color = Color.Black, fontSize = 32.sp,
-                                textAlign = TextAlign.Center,
-                                fontFamily = FontGilroy
+                        if (pictureCount > 1) {
+                            Crossfade(needTakePictureCount) {
+                                Text(
+                                    text = it.toString(),
+                                    color = Color.Black, fontSize = 32.sp,
+                                    textAlign = TextAlign.Center,
+                                    fontFamily = FontGilroy
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onBack != null) {
+                    Box(
+                        modifier = Modifier
+                            .zIndex(1f)
+                            .align(Alignment.BottomStart)
+                            .padding(start = 50.dp, bottom = 90.dp)
+                            .size(27.dp)
+                            .clickable {
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                onBack()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(width = 26.dp, height = 13.dp)) {
+                            val path = Path().apply {
+                                moveTo(0f, 0f)
+                                lineTo(size.width / 2f, size.height)
+                                lineTo(size.width, 0f)
+                            }
+                            drawPath(
+                                path = path,
+                                color = Color.White,
+                                style = Stroke(
+                                    width = 3.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
                             )
                         }
                     }
+                }
+            } else {
+                Surface(
+                    onClick = onShutterClick, color = Color.White,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .padding(18.dp, 100.dp)
+                        .size(70.dp)
+                        .zIndex(1f)
+                        .align(Alignment.BottomCenter)
+                ) {
+                    if (pictureCount > 1)
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Crossfade(needTakePictureCount) {
+                                Text(
+                                    text = it.toString(),
+                                    color = Color.Black, fontSize = 32.sp,
+                                    textAlign = TextAlign.Center,
+                                    fontFamily = FontGilroy
+                                )
+                            }
+                        }
+                }
             }
         } else {
             Column(

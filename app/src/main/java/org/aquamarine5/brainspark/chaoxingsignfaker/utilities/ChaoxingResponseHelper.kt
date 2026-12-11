@@ -8,6 +8,7 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.utilities
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.os.Looper
 import android.os.NetworkOnMainThreadException
 import android.widget.Toast
 import androidx.compose.material3.SnackbarDuration
@@ -15,6 +16,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.alibaba.fastjson2.JSONObject
 import io.sentry.Sentry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -247,9 +249,26 @@ fun Throwable.sentryReport() {
     Sentry.captureException(this)
 }
 
+fun installBaiduMapGlCrashGuard() {
+    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+        val isBaiduMapGlConfigNotInitialized = thread !== Looper.getMainLooper().thread &&
+            throwable is RuntimeException &&
+            throwable.message == "mEglConfig not initialized"
+        if (!isBaiduMapGlConfigNotInitialized) {
+            previousHandler?.uncaughtException(thread, throwable)
+        }
+    }
+}
+
 val Throwable.isSessionObsoletedCausing: Boolean
     get() = generateSequence(this) { it.cause }
         .any { it is ChaoxingUserSessionOutdatedException }
+
+fun ChaoxingParseDataException.getDataErrorMsg(): String? =
+    runCatching {
+        data?.let { JSONObject.parseObject(it)?.getString("errorMsg") }
+    }.getOrNull()
 
 fun Throwable.ifShouldDeselect(action: () -> Unit) {
     if (this is ChaoxingSigner.AlreadySignedException ||

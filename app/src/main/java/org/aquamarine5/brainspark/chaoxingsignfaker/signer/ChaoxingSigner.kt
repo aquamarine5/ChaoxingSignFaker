@@ -8,6 +8,8 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.signer
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
@@ -15,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.alibaba.fastjson2.JSONObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +29,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
+import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCloudDriveHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCourseHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
@@ -34,13 +38,16 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.api.toOriginSignHost
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingCaptchaDataEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignActivityStatus
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner.QRCodeExpiredException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingAntiCheatFaceDuplicatedUseException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingDeviceCodeDuplicatedSignException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingFaceSignException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingUserSessionOutdatedException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.randomizeStylizeImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
 import java.util.Locale
 import java.util.UUID
@@ -123,7 +130,155 @@ abstract class ChaoxingSigner(
         return url(url.newBuilder().query(null).build())
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
             .header("X-Requested-With", "XMLHttpRequest")
+            .header("Origin", "https://mobilelearn.chaoxing.com")
             .post(formBuilder.build())
+    }
+
+    protected open suspend fun tryResendWhenSignFailed(
+        request: Request,
+        captchaValidate: String?,
+        faceInformation: ChaoxingUploadedFaceInformation?,
+        context: Context?,
+        position: ChaoxingLocationSignEntity?
+    ): Boolean? {
+        tryResendWithValidate(request, captchaValidate, position)?.let { return it }
+        return tryResendWithRestylizeFaceImage(request, faceInformation, context, position)
+    }
+
+    protected open fun tryResendWithValidate(
+        request: Request,
+        captchaValidate: String?,
+        position: ChaoxingLocationSignEntity? = null
+    ): Boolean? {
+        if (captchaValidate == null) return null
+        if (captchaValidate.isBlank()) throw CaptchaCheckException("验证码凭据为空，请重新验证")
+        val originalBody = request.body as? FormBody ?: return null
+        val isAlreadySubmitted = (0 until originalBody.size).any {
+            originalBody.name(it) == "validate" && originalBody.value(it) == captchaValidate
+        }
+        if (isAlreadySubmitted) return null
+        val bodyBuilder = FormBody.Builder()
+        for (index in 0 until originalBody.size) {
+            val name = originalBody.name(index)
+            if (name != "validate" && name != "enc2") {
+                bodyBuilder.add(name, originalBody.value(index))
+            }
+        }
+        bodyBuilder.add("validate", captchaValidate)
+        signEnc2?.let { bodyBuilder.add("enc2", it) }
+        return resendWithForm(request, bodyBuilder.build(), position)
+    }
+
+    protected open suspend fun tryResendWithRestylizeFaceImage(
+        request: Request,
+        faceInformation: ChaoxingUploadedFaceInformation?,
+        context: Context?,
+        position: ChaoxingLocationSignEntity?
+    ): Boolean? {
+        if (faceInformation == null || context == null) return null
+        val originalBody = request.body as? FormBody ?: return null
+        val rebuiltBody = runCatching {
+            val sourceImage = resolveRestyleSourceImage(faceInformation, context)
+            val restylizedImage = randomizeStylizeImage(sourceImage)
+            if (sourceImage !== faceInformation.originalImage && !sourceImage.isRecycled) {
+                sourceImage.recycle()
+            }
+            val newObjectId = ChaoxingCloudDriveHelper.uploadImage(client, restylizedImage)
+            restylizedImage.recycle()
+            val (newFaceEnc, newFaceCode) = getFaceEncAndCode(newObjectId, context)
+            val bodyBuilder = FormBody.Builder()
+            var isCurrentFaceIdReplaced = false
+            var isFaceEncReplaced = false
+            var isFaceCodeReplaced = false
+            var isFaceFailConfirmedReplaced = false
+            for (index in 0 until originalBody.size) {
+                val name = originalBody.name(index)
+                when (name) {
+                    "currentFaceId" -> {
+                        bodyBuilder.add(name, newObjectId)
+                        isCurrentFaceIdReplaced = true
+                    }
+
+                    "faceEnc" -> {
+                        bodyBuilder.add(name, newFaceEnc)
+                        isFaceEncReplaced = true
+                    }
+
+                    "faceCode" -> {
+                        isFaceCodeReplaced = true
+                        if (!newFaceCode.isNullOrBlank()) bodyBuilder.add(name, newFaceCode)
+                    }
+
+                    "faceFailConfirmed" -> {
+                        bodyBuilder.add(name, "0")
+                        isFaceFailConfirmedReplaced = true
+                    }
+
+                    "faceFailCode" -> Unit
+                    else -> bodyBuilder.add(name, originalBody.value(index))
+                }
+            }
+            if (!isCurrentFaceIdReplaced) bodyBuilder.add("currentFaceId", newObjectId)
+            if (!isFaceEncReplaced) bodyBuilder.add("faceEnc", newFaceEnc)
+            if (!isFaceCodeReplaced && !newFaceCode.isNullOrBlank()) {
+                bodyBuilder.add("faceCode", newFaceCode)
+            }
+            if (!isFaceFailConfirmedReplaced) bodyBuilder.add("faceFailConfirmed", "0")
+            bodyBuilder.build()
+        }.getOrElse {
+            if (it is CancellationException) throw it
+            return null
+        }
+        return resendWithForm(request, rebuiltBody, position)
+    }
+
+    protected suspend fun resolveRestyleSourceImage(
+        faceInformation: ChaoxingUploadedFaceInformation,
+        context: Context
+    ): Bitmap {
+        val storedImages = ChaoxingFaceHelper.storedFaceRecognitionImages.getValue(context)[
+            client.phoneNumber
+        ].orEmpty()
+        val alternateImages = storedImages.filter { it.objectId != faceInformation.objectId }
+        val alternate = alternateImages.filter { !it.isFailureBefore }
+            .minByOrNull { it.useCount }
+            ?: alternateImages.minByOrNull { it.useCount }
+            ?: return faceInformation.originalImage
+        val alternateFile = ChaoxingFaceHelper.getFaceImageFile(context, alternate.objectId)
+        return BitmapFactory.decodeFile(alternateFile.path) ?: faceInformation.originalImage
+    }
+
+    protected fun resendWithForm(
+        request: Request,
+        body: FormBody,
+        position: ChaoxingLocationSignEntity?
+    ): Boolean = client.newCall(
+        request.newBuilder()
+            .removeHeader("Cookie")
+            .removeHeader("Content-Length")
+            .post(body)
+            .build()
+    ).execute().use {
+        it.checkResponseThrowException()
+        it.checkSignResult(position)
+    }
+
+    protected suspend fun executeSignRequest(
+        request: Request,
+        captchaValidate: String?,
+        faceInformation: ChaoxingUploadedFaceInformation?,
+        context: Context?,
+        position: ChaoxingLocationSignEntity? = null
+    ): Boolean = runCatching {
+        client.newCall(request).execute().use {
+            it.checkResponseThrowException()
+            it.checkSignResult(position)
+        }
+    }.getOrElse { throwable ->
+        if (throwable is CancellationException) throw throwable
+        if (throwable !is ChaoxingAntiCheatFaceDuplicatedUseException) throw throwable
+        tryResendWhenSignFailed(request, captchaValidate, faceInformation, context, position)
+            ?: throw throwable
     }
 
     protected fun getPreSignUrl(): HttpUrl = buildPreSignUrl()
@@ -153,6 +308,8 @@ abstract class ChaoxingSigner(
 
     var signEnc2: String? = null
         protected set
+
+    private var cachedFaceClient: ChaoxingHttpClient? = client as? ChaoxingHttpClient
 
     class SignExpiredException(throwable: Throwable? = null) :
         ChaoxingParseDataException("签到已截止", throwable)
@@ -261,10 +418,12 @@ abstract class ChaoxingSigner(
 
     open suspend fun preSign(context: Context): ChaoxingSignActivityStatus =
         withContext(Dispatchers.IO) {
+            signEnc2 = null
             val response = requestPreSign()
             if (response.code == HTTP_CODE_FORBIDDEN) {
                 response.close()
                 if (!client.reLogin(context)) throw ChaoxingUserSessionOutdatedException()
+                cachedFaceClient = null
                 val retried = requestPreSign()
                 if (retried.code == HTTP_CODE_FORBIDDEN) {
                     retried.close()
@@ -336,6 +495,12 @@ abstract class ChaoxingSigner(
     }
 
 
+    protected fun ChaoxingLocationSignEntity.toRequestLocation(): ChaoxingLocationSignEntity =
+        copy(
+            latitude = "%.6f".format(Locale.US, randomizedLatitude).toDouble(),
+            longitude = "%.6f".format(Locale.US, randomizedLongitude).toDouble()
+        )
+
     private fun HttpUrl.Builder.addLocationDataParameter(
         position: ChaoxingLocationSignEntity,
         parameterName: String,
@@ -346,18 +511,20 @@ abstract class ChaoxingSigner(
                 .fluentPut("result", 1)
                 .fluentPut(
                     "latitude",
-                    "%.6f".format(Locale.US, position.randomizedLatitude).toDouble()
+                    position.latitude
                 )
                 .fluentPut(
                     "longitude",
-                    "%.6f".format(Locale.US, position.randomizedLongitude).toDouble()
+                    position.longitude
                 )
                 .fluentPut("address", position.address)
                 .apply {
                     if (isMockData) {
                         fluentPut(
                             "mockData",
-                            "{\"strategy\":0,\"probability\":-1}"
+                            JSONObject()
+                                .fluentPut("strategy", 0)
+                                .fluentPut("probability", -1)
                         )
                     }
                 }
@@ -393,34 +560,50 @@ abstract class ChaoxingSigner(
     protected open fun HttpUrl.Builder.addValidateQueryParameter(
         captchaValidate: String?
     ): HttpUrl.Builder {
-        if (captchaValidate == null) return this
-        addQueryParameter("validate", captchaValidate)
+        addQueryParameter("validate", captchaValidate.orEmpty())
         return this
     }
 
+    private suspend fun getFaceSigningClient(context: Context): ChaoxingHttpClient {
+        val faceSigningClient = cachedFaceClient ?: client.toChaoxingHttpClient(context).also {
+            cachedFaceClient = it
+        }
+        requirePredictable(faceSigningClient.puid == client.puid) {
+            "人脸签到凭据所属账号不一致，请刷新账号信息"
+        }
+        return faceSigningClient
+    }
+
+    private suspend fun getFaceEncAndCode(
+        faceObjectId: String,
+        context: Context
+    ): Pair<String, String?> = ChaoxingFaceHelper.checkFaceResultAndGetEnc(
+        getFaceSigningClient(context),
+        faceObjectId,
+        activeId,
+        getOriginPreSignUrl().toString()
+    )
+
     protected open suspend fun HttpUrl.Builder.addFaceRecognitionParameter(
-        faceImageObjectId: String?,
+        faceInformation: ChaoxingUploadedFaceInformation?,
         context: Context,
         isCourseIdParameterAdded: Boolean = false
     ): HttpUrl.Builder {
-        if (faceImageObjectId == null) return this
-        addQueryParameter("currentFaceId", faceImageObjectId)
+        if (faceInformation == null) return this
+        addQueryParameter("currentFaceId", faceInformation.objectId)
         addQueryParameter("ifCFP", "0")
         if (!isCourseIdParameterAdded) addCourseIdParameter()
-        val (faceEnc, faceCode) = ChaoxingFaceHelper.checkFaceResultAndGetEnc(
-            (client as? ChaoxingHttpClient) ?: client.toChaoxingHttpClient(context),
-            faceImageObjectId,
-            activeId,
-            getOriginPreSignUrl().toString()
-        )
+        val (faceEnc, faceCode) = getFaceEncAndCode(faceInformation.objectId, context)
         addQueryParameter("faceEnc", faceEnc)
-        addQueryParameter("faceCode", faceCode.orEmpty())
+        if (!faceCode.isNullOrBlank()) addQueryParameter("faceCode", faceCode)
         addQueryParameter("faceFailConfirmed", "0")
         return this
     }
 
     protected open fun Response.checkSignResult(position: ChaoxingLocationSignEntity? = null): Boolean {
         val result = body.string()
+        if (result.trim() == "签到环境异常，请重新进入签到页")
+            throw ChaoxingAntiCheatFaceDuplicatedUseException()
         if (result.startsWith("[face]"))
             throw ChaoxingFaceSignException(result.removePrefix("[face]"))
         if (result == "success2")
@@ -451,6 +634,13 @@ abstract class ChaoxingSigner(
             throw ChaoxingDeviceCodeDuplicatedSignException()
         }
         if (result == "validate" || result.startsWith("validate_")) {
+            val form = request.body as? FormBody
+            val isCaptchaSubmitted = form != null && (0 until form.size).any {
+                form.name(it) == "validate" && form.value(it).isNotBlank()
+            }
+            if (isCaptchaSubmitted) {
+                throw CaptchaCheckException("验证码凭据未被接受，请重新验证")
+            }
             signEnc2 = result.removePrefix("validate_").takeIf { it != result }?.ifBlank { null }
             return true
         }
@@ -485,12 +675,7 @@ abstract class ChaoxingSigner(
         if (isRetried) throw ChaoxingFaceSignException(getFaceFailReason(failCode))
         bodyBuilder.add("faceFailCode", failCode.toString())
         bodyBuilder.add("faceFailConfirmed", "1")
-        return client.newCall(
-            originalRequest.newBuilder().post(bodyBuilder.build()).build()
-        ).execute().use {
-            it.checkResponseThrowException()
-            it.checkSignResult(position)
-        }
+        return resendWithForm(originalRequest, bodyBuilder.build(), position)
     }
 
     private fun getFaceFailReason(code: Int?): String = when (code) {

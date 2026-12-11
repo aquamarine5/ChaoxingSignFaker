@@ -117,7 +117,10 @@ object ChaoxingOtherUserHelper {
             val uniqueId = sharedEntity.uniqueId?.takeIf { it.isNotEmpty() }
                 ?: ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, sharedEntity.phoneNumber)
             val deviceModel = sharedEntity.deviceModel?.takeIf { it.isNotEmpty() }
-                ?: ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(context, sharedEntity.phoneNumber)
+                ?: ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(
+                    context,
+                    sharedEntity.phoneNumber
+                )
             "http://cdn.aquamarine5.fun/?phone=${sharedEntity.phoneNumber}&pwd=${
                 Uri.encode(sharedEntity.encryptedPassword)
             }&name=${

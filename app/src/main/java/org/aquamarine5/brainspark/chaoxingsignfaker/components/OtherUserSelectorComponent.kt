@@ -119,8 +119,8 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingOtherUserS
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.OtherUserTagType
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
-import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.TAG_COLOR_UNSPECIFIED
+import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionData
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionImageStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
@@ -1132,8 +1132,14 @@ fun OtherUserSelectorComponent(
                                                         .size(14.dp),
                                                     tint = when {
                                                         isDeviceCodeDuplicated -> Color(0xFFFF9800)
-                                                        isDeviceInformationOutdated -> Color(0xFFC08EAF)
-                                                        session.isNotRandomizedDeviceCode -> Color(0xFF4CAF50)
+                                                        isDeviceInformationOutdated -> Color(
+                                                            0xFFC08EAF
+                                                        )
+
+                                                        session.isNotRandomizedDeviceCode -> Color(
+                                                            0xFF4CAF50
+                                                        )
+
                                                         else -> Color(0xFFFF9800)
                                                     }
                                                 )

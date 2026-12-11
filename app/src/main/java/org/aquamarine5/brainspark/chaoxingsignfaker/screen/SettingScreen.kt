@@ -127,11 +127,13 @@ fun SettingScreen(
 
         fun currentClientName() =
             (ChaoxingHttpClient.cloneInstance ?: ChaoxingHttpClient.instance)?.name.orEmpty()
+
         var isShowSignoffDialog by remember { mutableStateOf(false) }
         var isBypassBlockedChecking by remember { mutableStateOf(false) }
         var isUnblockDialog by remember { mutableStateOf(false) }
         var isIgnoreAllConsistentDeviceCodeComponents by remember { mutableStateOf(false) }
         var isAllowExternalProviderFetchInformation by remember { mutableStateOf(false) }
+        var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
         var isExternalProviderInformationTipsDialogVisible by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             context.chaoxingDataStore.data.first().apply {
@@ -140,6 +142,7 @@ fun SettingScreen(
                     preferences.isIgnoreAllConsistentDeviceCodeComponents
                 isAllowExternalProviderFetchInformation =
                     preferences.isAllowExternalProviderFetchInformation
+                isChaoxingAppUiStyle = preferences.isChaoxingAppUiStyle
             }
             if (isAllowExternalQuerySettingTipsRequested) {
                 isAllowExternalQuerySettingTipsRequested = false
@@ -537,20 +540,7 @@ fun SettingScreen(
                     } else {
                         isUnblockDialog = true
                     }
-                } else if (clickCount >= 2)
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        "orpheus://playlist/13697614404".toUri()
-                    ).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-
-                        if (context.packageManager.resolveActivity(this, 0) != null) {
-                            context.startActivity(this)
-                        } else {
-                            this.data = "https://music.163.com/playlist?id=13697614404".toUri()
-                            context.startActivity(this)
-                        }
-                    }
+                }
             }
         )
         var isUiDevelopedMode by remember { mutableStateOf(isDevelopedMode) }
@@ -709,6 +699,49 @@ fun SettingScreen(
             }
 
             Spacer(modifier = Modifier.height(2.dp))
+
+            fun setChaoxingAppUiStyle(checked: Boolean) {
+                isChaoxingAppUiStyle = checked
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                coroutineScope.launch(Dispatchers.IO) {
+                    context.chaoxingDataStore.updateData {
+                        it.toBuilder().setPreferences(
+                            it.preferences.toBuilder().setIsChaoxingAppUiStyle(
+                                isChaoxingAppUiStyle
+                            ).build()
+                        ).build()
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_palette),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    "使用学习通风格界面",
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .clickable {
+                            setChaoxingAppUiStyle(!isChaoxingAppUiStyle)
+                        },
+                    lineHeight = 15.sp
+                )
+                VerticalDivider(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .padding(horizontal = 6.dp)
+                )
+                Switch(isChaoxingAppUiStyle, onCheckedChange = { checked ->
+                    setChaoxingAppUiStyle(checked)
+                })
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

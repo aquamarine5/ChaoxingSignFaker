@@ -78,6 +78,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingAccountHelper
+import android.graphics.BitmapFactory
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCloudDriveHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCourseHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
@@ -102,6 +103,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.components.SaveFaceImagesDia
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SignOutRedirectTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SignPotentialWarningTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SponsorPopupDialog
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.SwitchToChaoxingAppUiStyleTipsDialog
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.cloneSessionGuard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.httpClientGuard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.toChaoxingLocationSignEntity
@@ -117,6 +119,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionImageStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
@@ -192,6 +195,8 @@ fun QRCodeSignScreen(
     val snackbarHost = LocalSnackbarHostState.current
     val isSigning = remember { mutableStateOf(false) }
     var isMapRequired by remember { mutableStateOf(false) }
+    var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
+    var isShowSwitchToChaoxingAppUiStyleTips by remember { mutableStateOf(false) }
     var signoffData by remember { mutableStateOf<ChaoxingSignOutEntity?>(null) }
     var captchaValidateParams by remember {
         mutableStateOf<CaptchaHandlerParams<ChaoxingQRCodeSigner>>(
@@ -214,10 +219,13 @@ fun QRCodeSignScreen(
     var isFaceRequired by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         context.chaoxingDataStore.data.first().let {
+            isChaoxingAppUiStyle = it.preferences.isChaoxingAppUiStyle
             isDisplayFaceRecognitionImageNewFeatureTips.value =
                 !it.learntTooltips.saveFaceRecognitionImagesToLocal
             isDisplayQRCodeKeepScanningNewFeatureTips.value =
                 !it.learntTooltips.qrCodeSupportKeepScanning
+            isShowSwitchToChaoxingAppUiStyleTips =
+                !it.learntTooltips.showSwitchToChaoxingAppUiStyleTips
         }
         isFetchedFailure = runCatching {
             val data = if (destination.isCloneSession) {
@@ -391,12 +399,12 @@ fun QRCodeSignScreen(
                                 val selfPhoneNumber =
                                     ChaoxingHttpClient.instance!!.phoneNumber
                                 runCatching {
-                                    val faceImageUploadedObjectId =
+                                    val faceInformation =
                                         if (isFaceRequired) {
                                             faceRecognitionData.faceImageObjectIds.getOrPut(
                                                 selfPhoneNumber
                                             ) {
-                                                val bitmap =
+                                                val (originalImage, stylizedImage) =
                                                     faceRecognitionData.capturedBitmaps.remove(
                                                         selfPhoneNumber
                                                     )
@@ -404,17 +412,21 @@ fun QRCodeSignScreen(
                                                             "未拍摄人脸照片，无法上传"
                                                         )
                                                 faceRecognitionData.signUsedFaceBitmaps[selfPhoneNumber] =
-                                                    bitmap
-                                                ChaoxingCloudDriveHelper.uploadImage(
-                                                    ChaoxingHttpClient.instance!!,
-                                                    bitmap
+                                                    stylizedImage
+                                                ChaoxingUploadedFaceInformation(
+                                                    ChaoxingCloudDriveHelper.uploadImage(
+                                                        ChaoxingHttpClient.instance!!,
+                                                        stylizedImage
+                                                    ),
+                                                    originalImage,
+                                                    stylizedImage
                                                 )
                                             }
                                         } else null
                                     if (signer.sign(
                                             value,
                                             locationData,
-                                            faceImageUploadedObjectId,
+                                            faceInformation,
                                             context
                                         )
                                     ) {
@@ -429,7 +441,7 @@ fun QRCodeSignScreen(
                                         signer.sign(
                                             value,
                                             locationData,
-                                            faceImageUploadedObjectId,
+                                            faceInformation,
                                             context,
                                             resolution.validate
                                         )
@@ -473,22 +485,26 @@ fun QRCodeSignScreen(
                                         session.phoneNumber
                                     ))
                                         .let { client ->
-                                            val faceImageUploadedObjectId =
+                                            val faceInformation =
                                                 if (isFaceRequired) {
                                                     faceRecognitionData.faceImageObjectIds.getOrPut(
                                                         session.phoneNumber
                                                     ) {
-                                                        val bitmap =
+                                                        val (originalImage, stylizedImage) =
                                                             faceRecognitionData.capturedBitmaps.remove(
                                                                 session.phoneNumber
                                                             ) ?: throw ChaoxingPredictableException(
                                                                 "未拍摄${session.name}的人脸照片，无法上传"
                                                             )
                                                         faceRecognitionData.signUsedFaceBitmaps[session.phoneNumber] =
-                                                            bitmap
-                                                        ChaoxingCloudDriveHelper.uploadImage(
-                                                            client,
-                                                            bitmap
+                                                            stylizedImage
+                                                        ChaoxingUploadedFaceInformation(
+                                                            ChaoxingCloudDriveHelper.uploadImage(
+                                                                client,
+                                                                stylizedImage
+                                                            ),
+                                                            originalImage,
+                                                            stylizedImage
                                                         )
                                                     }
                                                 } else null
@@ -508,7 +524,7 @@ fun QRCodeSignScreen(
                                                 if (sign(
                                                         value,
                                                         locationData,
-                                                        faceImageUploadedObjectId,
+                                                        faceInformation,
                                                         context
                                                     )
                                                 ) {
@@ -526,7 +542,7 @@ fun QRCodeSignScreen(
                                                     sign(
                                                         value,
                                                         locationData,
-                                                        faceImageUploadedObjectId,
+                                                        faceInformation,
                                                         context,
                                                         resolution.validate
                                                     )
@@ -888,10 +904,21 @@ fun QRCodeSignScreen(
                                                     }.randomOrNull()
                                                 else images.randomOrNull()
                                             candidate?.let { image ->
-                                                faceRecognitionData.faceImageObjectIds[phoneNumber] =
-                                                    image.objectId
                                                 faceRecognitionData.storedFaceImageObjectIds[phoneNumber] =
                                                     image.objectId
+                                                BitmapFactory.decodeFile(
+                                                    ChaoxingFaceHelper.getFaceImageFile(
+                                                        context,
+                                                        image.objectId
+                                                    ).path
+                                                )?.let { storedBitmap ->
+                                                    faceRecognitionData.faceImageObjectIds[phoneNumber] =
+                                                        ChaoxingUploadedFaceInformation(
+                                                            image.objectId,
+                                                            storedBitmap,
+                                                            storedBitmap
+                                                        )
+                                                }
                                             }
                                         }
                                     }
@@ -940,14 +967,14 @@ fun QRCodeSignScreen(
                                 isSigning.value = false
                                 isFaceImageCaptured = false
                             }) { bitmaps, isUseProfileImage ->
-                                bitmaps.forEach { (string, bitmap) ->
+                                bitmaps.forEach { (string, images) ->
                                     faceRecognitionData.setStatus(
                                         if (isUseProfileImage) FaceRecognitionImageStatus.UseProfileImage
                                         else FaceRecognitionImageStatus.NewImageAdded,
                                         string,
                                         signUserList
                                     )
-                                    faceRecognitionData.capturedBitmaps[string] = bitmap
+                                    faceRecognitionData.capturedBitmaps[string] = images
                                     if (!isUseProfileImage) {
                                         faceRecognitionData.newImagePhones.add(string)
                                     }
@@ -1021,161 +1048,174 @@ fun QRCodeSignScreen(
                                         isQRCodeIllegal = false
                                     }
                                 }
-                                QRCodeScanComponent(isQRCodeScanPause, isQRCodeParsing, onClose = {
-                                    if (isQrContinuousActive) closeQRContinuousSigning()
-                                    else {
-                                        getQRCodeContinuation?.cancel()
-                                        getQRCodeContinuation = null
-                                        signStatus.forEach {
-                                            if (it.isSuccess.value == null) it.isLoading.value =
-                                                false
+                                if (isShowSwitchToChaoxingAppUiStyleTips) {
+                                    SwitchToChaoxingAppUiStyleTipsDialog(
+                                        onSelect = { selected ->
+                                            isChaoxingAppUiStyle = selected
+                                            isShowSwitchToChaoxingAppUiStyleTips = false
                                         }
-                                        isSigning.value = false
-                                        isQRCodeParsing.value = false
-                                        isQRCodeScanPause.value = false
-                                        isQRCodeIllegal = false
-                                        isQRCodeScanning = false
-                                    }
-                                }, onScanResult = { result ->
-                                    if (isQrContinuousActive) {
+                                    )
+                                }
+                                QRCodeScanComponent(
+                                    isQRCodeScanPause,
+                                    isQRCodeParsing,
+                                    isChaoxingAppUiStyle = isChaoxingAppUiStyle,
+                                    onClose = {
+                                        if (isQrContinuousActive) closeQRContinuousSigning()
+                                        else {
+                                            getQRCodeContinuation?.cancel()
+                                            getQRCodeContinuation = null
+                                            signStatus.forEach {
+                                                if (it.isSuccess.value == null) it.isLoading.value =
+                                                    false
+                                            }
+                                            isSigning.value = false
+                                            isQRCodeParsing.value = false
+                                            isQRCodeScanPause.value = false
+                                            isQRCodeIllegal = false
+                                            isQRCodeScanning = false
+                                        }
+                                    },
+                                    onScanResult = { result ->
+                                        if (isQrContinuousActive) {
+                                            runCatching {
+                                                ChaoxingQRCodeSigner.parseQRCode(result)
+                                            }.onSuccess { parseResult ->
+                                                if (expiredEnc == null || parseResult.enc != expiredEnc) {
+                                                    isQRCodeIllegal = false
+                                                    latestEnc = parseResult
+                                                    encWaiter?.let { waiter ->
+                                                        if (waiter.isActive) {
+                                                            waiter.resume(parseResult)
+                                                            encWaiter = null
+                                                        }
+                                                    }
+                                                    if (lastCheckedEnc != parseResult.enc) {
+                                                        lastCheckedEnc = parseResult.enc
+                                                        coroutineScope.launch {
+                                                            if (signer.isQRCodeExpired(parseResult) == true)
+                                                                expiredEnc = parseResult.enc
+                                                        }
+                                                    }
+                                                }
+                                            }.onFailure {
+                                                it.printStackTrace()
+                                                (it as? ChaoxingQRCodeSigner.QRCodeParseException)?.let { exception ->
+                                                    if (isDevelopedMode)
+                                                        snackbarHost.displaySnackbar(
+                                                            exception.rawValue,
+                                                            coroutineScope
+                                                        )
+                                                    Log.w(
+                                                        "ChaoxingQRCodeSigner",
+                                                        exception.rawValue
+                                                    )
+                                                } ?: it.sentryReport()
+                                                isQRCodeIllegal = true
+                                                qrcodeIllegalText =
+                                                    it.message ?: "二维码解析失败，不是正确码。"
+                                                job?.cancel()
+                                                job = coroutineScope.launch {
+                                                    delay(2.seconds)
+                                                    if (latestEnc != null) isQRCodeIllegal = false
+                                                }
+                                            }
+                                            return@QRCodeScanComponent
+                                        }
+                                        if (getQRCodeContinuation?.isActive == true) {
+                                            val continuation = getQRCodeContinuation!!
+                                            getQRCodeContinuation = null
+                                            isQRCodeScanning = false
+                                            coroutineScope.launch {
+                                                continuation.resumeWith(runCatching {
+                                                    ChaoxingQRCodeSigner.parseQRCode(
+                                                        result
+                                                    ).also { parseResult ->
+                                                        requirePredictable(
+                                                            signer.isQRCodeExpired(parseResult) != true
+                                                        ) { "二维码已过期" }
+                                                    }
+                                                })
+                                            }
+                                            return@QRCodeScanComponent
+                                        }
+                                        isSigning.value = true
+                                        isQRCodeScanPause.value = true
+                                        isQRCodeParsing.value = true
                                         runCatching {
                                             ChaoxingQRCodeSigner.parseQRCode(result)
                                         }.onSuccess { parseResult ->
-                                            if (expiredEnc == null || parseResult.enc != expiredEnc) {
-                                                isQRCodeIllegal = false
-                                                latestEnc = parseResult
-                                                encWaiter?.let { waiter ->
-                                                    if (waiter.isActive) {
-                                                        waiter.resume(parseResult)
-                                                        encWaiter = null
+                                            coroutineScope.launch {
+                                                if (signer.isQRCodeExpired(parseResult) == true) {
+                                                    isQRCodeIllegal = true
+                                                    isQRCodeScanPause.value = true
+                                                    qrcodeIllegalText = "二维码已过期"
+                                                    hapticFeedback.performHapticFeedback(
+                                                        HapticFeedbackType.Reject
+                                                    )
+                                                    job?.cancel()
+                                                    job = coroutineScope.launch {
+                                                        delay(1.seconds)
+                                                        isQRCodeScanPause.value = false
+                                                        delay(1.seconds)
+                                                        isQRCodeIllegal = false
                                                     }
+                                                    return@launch
                                                 }
-                                                if (lastCheckedEnc != parseResult.enc) {
-                                                    lastCheckedEnc = parseResult.enc
-                                                    coroutineScope.launch {
-                                                        if (signer.isQRCodeExpired(parseResult) == true)
-                                                            expiredEnc = parseResult.enc
+                                                val pendingSelf =
+                                                    isSelfForSign && userSelections[0] && signStatus[0].isSuccess.value != true
+                                                val pendingOthers =
+                                                    signUserList.mapIndexed { index, session ->
+                                                        if (session != null && userSelections[index + 1] && signStatus[index + 1].isSuccess.value != true) session
+                                                        else null
                                                     }
+                                                if (!pendingSelf && pendingOthers.all { session -> session == null }) {
+                                                    isSigning.value = false
+                                                    isQRCodeScanning = false
+                                                    isQRCodeScanPause.value = true
+                                                    isQRCodeParsing.value = false
+                                                    return@launch
                                                 }
+                                                isQRCodeScanning = false
+                                                signHandler.startSigning(
+                                                    parseResult,
+                                                    pendingSelf,
+                                                    pendingOthers,
+                                                    hapticFeedback,
+                                                    coroutineScope,
+                                                    snackbarHost
+                                                )
                                             }
                                         }.onFailure {
                                             it.printStackTrace()
-                                            (it as? ChaoxingQRCodeSigner.QRCodeParseException)?.let { exception ->
-                                                if (isDevelopedMode)
-                                                    snackbarHost.displaySnackbar(
-                                                        exception.rawValue,
-                                                        coroutineScope
+                                            (it as? ChaoxingQRCodeSigner.QRCodeParseException).let { exception ->
+                                                if (exception == null)
+                                                    it.sentryReport()
+                                                else {
+                                                    if (isDevelopedMode)
+                                                        snackbarHost.displaySnackbar(
+                                                            exception.rawValue,
+                                                            coroutineScope
+                                                        )
+                                                    Log.w(
+                                                        "ChaoxingQRCodeSigner",
+                                                        exception.rawValue
                                                     )
-                                                Log.w(
-                                                    "ChaoxingQRCodeSigner",
-                                                    exception.rawValue
-                                                )
-                                            } ?: it.sentryReport()
+                                                }
+                                            }
                                             isQRCodeIllegal = true
+                                            isQRCodeScanPause.value = true
                                             qrcodeIllegalText =
                                                 it.message ?: "二维码解析失败，不是正确码。"
                                             job?.cancel()
                                             job = coroutineScope.launch {
-                                                delay(2.seconds)
-                                                if (latestEnc != null) isQRCodeIllegal = false
+                                                delay(1.seconds)
+                                                isQRCodeScanPause.value = false
+                                                delay(1.seconds)
+                                                isQRCodeIllegal = false
                                             }
                                         }
-                                        return@QRCodeScanComponent
-                                    }
-                                    if (getQRCodeContinuation?.isActive == true) {
-                                        val continuation = getQRCodeContinuation!!
-                                        getQRCodeContinuation = null
-                                        isQRCodeScanning = false
-                                        coroutineScope.launch {
-                                            continuation.resumeWith(runCatching {
-                                                ChaoxingQRCodeSigner.parseQRCode(
-                                                    result
-                                                ).also { parseResult ->
-                                                    requirePredictable(
-                                                        signer.isQRCodeExpired(parseResult) != true
-                                                    ) { "二维码已过期" }
-                                                }
-                                            })
-                                        }
-                                        return@QRCodeScanComponent
-                                    }
-                                    isSigning.value = true
-                                    isQRCodeScanPause.value = true
-                                    isQRCodeParsing.value = true
-                                    runCatching {
-                                        ChaoxingQRCodeSigner.parseQRCode(result)
-                                    }.onSuccess { parseResult ->
-                                        coroutineScope.launch {
-                                            if (signer.isQRCodeExpired(parseResult) == true) {
-                                                isQRCodeIllegal = true
-                                                isQRCodeScanPause.value = true
-                                                qrcodeIllegalText = "二维码已过期"
-                                                hapticFeedback.performHapticFeedback(
-                                                    HapticFeedbackType.Reject
-                                                )
-                                                job?.cancel()
-                                                job = coroutineScope.launch {
-                                                    delay(1.seconds)
-                                                    isQRCodeScanPause.value = false
-                                                    delay(1.seconds)
-                                                    isQRCodeIllegal = false
-                                                }
-                                                return@launch
-                                            }
-                                            val pendingSelf =
-                                                isSelfForSign && userSelections[0] && signStatus[0].isSuccess.value != true
-                                            val pendingOthers =
-                                                signUserList.mapIndexed { index, session ->
-                                                    if (session != null && userSelections[index + 1] && signStatus[index + 1].isSuccess.value != true) session
-                                                    else null
-                                                }
-                                            if (!pendingSelf && pendingOthers.all { session -> session == null }) {
-                                                isSigning.value = false
-                                                isQRCodeScanning = false
-                                                isQRCodeScanPause.value = true
-                                                isQRCodeParsing.value = false
-                                                return@launch
-                                            }
-                                            isQRCodeScanning = false
-                                            signHandler.startSigning(
-                                                parseResult,
-                                                pendingSelf,
-                                                pendingOthers,
-                                                hapticFeedback,
-                                                coroutineScope,
-                                                snackbarHost
-                                            )
-                                        }
-                                    }.onFailure {
-                                        it.printStackTrace()
-                                        (it as? ChaoxingQRCodeSigner.QRCodeParseException).let { exception ->
-                                            if (exception == null)
-                                                it.sentryReport()
-                                            else {
-                                                if (isDevelopedMode)
-                                                    snackbarHost.displaySnackbar(
-                                                        exception.rawValue,
-                                                        coroutineScope
-                                                    )
-                                                Log.w(
-                                                    "ChaoxingQRCodeSigner",
-                                                    exception.rawValue
-                                                )
-                                            }
-                                        }
-                                        isQRCodeIllegal = true
-                                        isQRCodeScanPause.value = true
-                                        qrcodeIllegalText =
-                                            it.message ?: "二维码解析失败，不是正确码。"
-                                        job?.cancel()
-                                        job = coroutineScope.launch {
-                                            delay(1.seconds)
-                                            isQRCodeScanPause.value = false
-                                            delay(1.seconds)
-                                            isQRCodeIllegal = false
-                                        }
-                                    }
-                                }) {
+                                    }) {
                                     Column(
                                         modifier = Modifier
                                             .offset(y = Dp(resources.displayMetrics.run {
@@ -1252,9 +1292,13 @@ fun QRCodeSignScreen(
                                                 signStatus.getOrNull(outerStatusIndex)?.isSuccess?.value == true
                                             val isDarkTheme = isSystemInDarkTheme()
                                             val queueChipBackground =
-                                                if (isDarkTheme) Color(0xCC1C1C1C) else Color(0xCCFFFFFF)
+                                                if (isDarkTheme) Color(0xCC1C1C1C) else Color(
+                                                    0xCCFFFFFF
+                                                )
                                             val queueChipBorder =
-                                                if (isDarkTheme) Color(0xFFBBBBBB) else Color(0xFF444444)
+                                                if (isDarkTheme) Color(0xFFBBBBBB) else Color(
+                                                    0xFF444444
+                                                )
                                             val queueChipContent =
                                                 if (isDarkTheme) Color.White else Color.Black
                                             Row(

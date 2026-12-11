@@ -12,36 +12,48 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 
 @Composable
 fun NewFeatureTipsCard(
@@ -130,4 +142,112 @@ fun NewFeatureTipsCard(
             Spacer(modifier = Modifier.height(8.dp))
         }
     }
+}
+
+@Composable
+fun SwitchToChaoxingAppUiStyleTipsDialog(onSelect: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val hapticFeedback = LocalHapticFeedback.current
+    fun select(isChaoxingAppUiStyle: Boolean) {
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+        onSelect(isChaoxingAppUiStyle)
+        coroutineScope.launch(Dispatchers.IO) {
+            context.chaoxingDataStore.updateData {
+                it.toBuilder()
+                    .setPreferences(
+                        it.preferences.toBuilder()
+                            .setIsChaoxingAppUiStyle(isChaoxingAppUiStyle)
+                            .build()
+                    )
+                    .setLearntTooltips(
+                        it.learntTooltips.toBuilder()
+                            .setShowSwitchToChaoxingAppUiStyleTips(true)
+                            .build()
+                    )
+                    .build()
+            }
+        }
+    }
+    SnackbarAlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        ),
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("默认界面", fontWeight = FontWeight.Bold)
+                        Image(
+                            painterResource(R.drawable.img_default_ui_style_preview),
+                            contentDescription = "默认界面",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(9f / 19f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline,
+                                    RoundedCornerShape(16.dp)
+                                ),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("学习通界面", fontWeight = FontWeight.Bold)
+                        Image(
+                            painterResource(R.drawable.img_chaoxing_app_ui_style_preview),
+                            contentDescription = "学习通界面",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(9f / 19f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline,
+                                    RoundedCornerShape(16.dp)
+                                ),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Text(
+                    "你可以随时在设置页修改此选项。",
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = { select(false) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("默认界面")
+                    }
+                    Button(
+                        onClick = { select(true) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("学习通界面")
+                    }
+                }
+            }
+        },
+        confirmButton = {}
+    )
 }

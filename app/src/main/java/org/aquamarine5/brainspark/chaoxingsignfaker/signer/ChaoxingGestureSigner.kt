@@ -101,38 +101,35 @@ class ChaoxingGestureSigner(
                 return@use it.checkSignResult()
             }
         }
-        client.newCall(
-            Request.Builder().url(
-                URL_SIGN_NO_PARAMETER.newBuilder()
+        val requestLocation = position?.toRequestLocation()
+        val request = Request.Builder().url(
+            URL_SIGN_NO_PARAMETER.newBuilder()
                     .addQueryParameter("activeId", destination.activeId.toString())
                     .addCourseIdParameter()
                     .addQueryParameter("uid", client.puid.toString())
                     .addQueryParameter("clientip", "")
                     .addQueryParameter(
                         "latitude",
-                        if (position != null) "%.6f".format(position.randomizedLatitude) else "-1"
+                        requestLocation?.latitude?.toString() ?: "-1"
                     )
                     .addQueryParameter(
                         "longitude",
-                        if (position != null) "%.6f".format(position.randomizedLongitude) else "-1"
+                        requestLocation?.longitude?.toString() ?: "-1"
                     )
                     .addQueryParameter("appType", "15")
                     .addQueryParameter("fid", client.configuredFid.toString())
                     .addQueryParameter("name", client.name)
                     .addQueryParameter("signCode", gestureOrderCode)
                     .addQueryParameter("deviceCode", client.deviceCode)
-                    .addLocationParameter(position, false)
-                    .addLocationResultParameter(position)
+                    .addLocationParameter(requestLocation, false)
+                    .addLocationResultParameter(requestLocation)
                     .addEnc2Parameter(signEnc2)
                     .addValidateQueryParameter(captchaValidate)
                     .build()
-            ).header(
-                "Referer", getOriginPreSignUrl().toString()
-            ).postSignForm().build()
-        ).execute().use {
-            it.checkResponseThrowException()
-            return@use it.checkSignResult(position)
-        }
+        ).header(
+            "Referer", getOriginPreSignUrl().toString()
+        ).postSignForm().build()
+        executeSignRequest(request, captchaValidate, null, null, position)
     }
 
     @Deprecated(

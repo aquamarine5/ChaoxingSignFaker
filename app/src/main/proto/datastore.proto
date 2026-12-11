@@ -89,6 +89,7 @@ message Preferences{
   bool alwaysForceSign = 7;
   bool isIgnoreAllConsistentDeviceCodeComponents = 8;
   bool isAllowExternalProviderFetchInformation = 9;
+  bool isChaoxingAppUiStyle = 10;
 }
 
 message ChaoxingCourseClass{
@@ -110,6 +111,7 @@ message LearntTooltip{
   bool qrCodeSupportKeepScanning = 11;
   bool supportConsistentDeviceCodeInOtherSession = 12;
   bool fetchGestureSignCodeDirectly = 13;
+  bool showSwitchToChaoxingAppUiStyleTips = 14;
 }
 
 message OtherUserTagType{
