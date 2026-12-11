@@ -6,9 +6,11 @@
 
 package org.aquamarine5.brainspark.chaoxingsignfaker.api
 
+import io.sentry.Sentry
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import java.io.IOException
 
 fun HttpUrl.toOriginSignHost(): HttpUrl =
@@ -19,6 +21,19 @@ fun HttpUrl.toOriginSignHost(): HttpUrl =
 object ChaoxingSignRoute : Interceptor {
     const val HOST_ORIGIN = "mobilelearn.chaoxing.com"
     const val HOST_DATA_XXT = "data-xxt.aichaoxing.com"
+    private const val RESPONSE_BODY_MAX_BYTES = 512 * 1024L
+
+    private fun captureHttpError(response: Response) {
+        runCatching {
+            val responseBody = response.peekBody(RESPONSE_BODY_MAX_BYTES).string()
+            Sentry.captureException(
+                ChaoxingParseDataException(
+                    "HTTP Client Error with status code: ${response.code}",
+                    data = "code=${response.code}\n$responseBody"
+                )
+            )
+        }
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -45,6 +60,9 @@ object ChaoxingSignRoute : Interceptor {
         if (response.code == 404) {
             response.close()
             return chain.proceed(fallbackRequest)
+        }
+        if (response.code >= 400) {
+            captureHttpError(response)
         }
         return response
     }

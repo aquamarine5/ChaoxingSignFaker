@@ -93,6 +93,7 @@ import com.baidu.location.LocationClient
 import com.baidu.mapapi.SDKInitializer
 import com.umeng.analytics.MobclickAgent
 import io.sentry.android.core.SentryAndroid
+import io.sentry.exception.SentryHttpClientException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -102,6 +103,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCourseHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequesterPool
+import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingSignRoute
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.CenterCircularProgressIndicator
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.CloneSessionTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.FavoriteLocationSettingComponent
@@ -148,6 +150,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingAnalyser
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingUserSessionOutdatedException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalIsBottomBarVisible
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
@@ -155,6 +158,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.isDevelopedMode
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.getDataErrorMsg
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.installBaiduMapGlCrashGuard
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.sentryReport
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.toastReport
@@ -230,10 +234,29 @@ class MainActivity : ComponentActivity() {
             )
             options.beforeSend = { event, _ ->
                 event.setExtra("sign", verifiedSignature)
-                if (ignoreExceptions.contains(event.throwable?.javaClass?.simpleName)) {
+                val throwable = event.throwable
+                val dataErrorMsg = (throwable as? ChaoxingParseDataException)?.getDataErrorMsg()
+                val isIgnoredDataErrorMsg = when (throwable) {
+                    is ChaoxingUserSessionOutdatedException ->
+                        dataErrorMsg == "密码已修改，请重新登录(⊙o⊙)" ||
+                            dataErrorMsg == "非法请求,请重新登录(>_<)"
+
+                    is ChaoxingHttpClient.ChaoxingGetUserInfoException ->
+                        dataErrorMsg == "非法请求,请重新登录(>_<)"
+
+                    else -> false
+                }
+                val requestUrl = event.request?.url.orEmpty()
+                val isBareSignHttpClientError = throwable is SentryHttpClientException &&
+                    (requestUrl.isEmpty() ||
+                        requestUrl.contains(ChaoxingSignRoute.HOST_DATA_XXT) ||
+                        requestUrl.contains(ChaoxingSignRoute.HOST_ORIGIN))
+                if (isIgnoredDataErrorMsg || isBareSignHttpClientError ||
+                    ignoreExceptions.contains(throwable?.javaClass?.simpleName)
+                ) {
                     null
                 } else {
-                    (event.throwable as? ChaoxingParseDataException)?.let {
+                    (throwable as? ChaoxingParseDataException)?.let {
                         event.setExtra("data", it.data ?: "empty")
                     }
                     event

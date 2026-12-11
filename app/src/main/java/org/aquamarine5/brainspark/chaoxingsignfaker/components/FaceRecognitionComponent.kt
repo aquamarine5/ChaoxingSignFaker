@@ -63,7 +63,7 @@ import java.util.concurrent.TimeUnit
 fun FaceRecognitionComponent(
     signUserName: List<Pair<String, String>>,
     onCancel: () -> Unit,
-    onFinish: (Map<String, Bitmap>, isUseProfileImage: Boolean) -> Unit
+    onFinish: (Map<String, Pair<Bitmap, Bitmap>>, isUseProfileImage: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val snackbarHost = LocalSnackbarHostState.current
@@ -166,7 +166,7 @@ fun FaceRecognitionComponent(
                         }
                         put(
                             phoneNumber,
-                            randomizeStylizeImage(bitmap).also { bitmap.recycle() }
+                            bitmap to randomizeStylizeImage(bitmap)
                         )
                         profileImageProgress = index + 1 to signUserName.size
                     }
@@ -212,7 +212,7 @@ fun FaceRecognitionComponent(
         }) {
             onFinish(
                 it.mapIndexedNotNull { index, bitmap ->
-                    signUserName.getOrNull(index)?.let { it.first to bitmap }
+                    signUserName.getOrNull(index)?.let { it.first to (bitmap to bitmap) }
                 }.toMap(),
                 false
             )

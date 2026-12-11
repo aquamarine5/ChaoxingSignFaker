@@ -75,6 +75,7 @@ stackbricksConfig {
 android {
     namespace = "org.aquamarine5.brainspark.chaoxingsignfaker"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         ndk {

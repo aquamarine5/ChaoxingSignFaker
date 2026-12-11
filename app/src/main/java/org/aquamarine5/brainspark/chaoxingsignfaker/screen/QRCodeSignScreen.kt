@@ -78,6 +78,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingAccountHelper
+import android.graphics.BitmapFactory
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCloudDriveHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCourseHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
@@ -118,6 +119,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionImageStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
@@ -397,12 +399,12 @@ fun QRCodeSignScreen(
                                 val selfPhoneNumber =
                                     ChaoxingHttpClient.instance!!.phoneNumber
                                 runCatching {
-                                    val faceImageUploadedObjectId =
+                                    val faceInformation =
                                         if (isFaceRequired) {
                                             faceRecognitionData.faceImageObjectIds.getOrPut(
                                                 selfPhoneNumber
                                             ) {
-                                                val bitmap =
+                                                val (originalImage, stylizedImage) =
                                                     faceRecognitionData.capturedBitmaps.remove(
                                                         selfPhoneNumber
                                                     )
@@ -410,17 +412,21 @@ fun QRCodeSignScreen(
                                                             "未拍摄人脸照片，无法上传"
                                                         )
                                                 faceRecognitionData.signUsedFaceBitmaps[selfPhoneNumber] =
-                                                    bitmap
-                                                ChaoxingCloudDriveHelper.uploadImage(
-                                                    ChaoxingHttpClient.instance!!,
-                                                    bitmap
+                                                    stylizedImage
+                                                ChaoxingUploadedFaceInformation(
+                                                    ChaoxingCloudDriveHelper.uploadImage(
+                                                        ChaoxingHttpClient.instance!!,
+                                                        stylizedImage
+                                                    ),
+                                                    originalImage,
+                                                    stylizedImage
                                                 )
                                             }
                                         } else null
                                     if (signer.sign(
                                             value,
                                             locationData,
-                                            faceImageUploadedObjectId,
+                                            faceInformation,
                                             context
                                         )
                                     ) {
@@ -435,7 +441,7 @@ fun QRCodeSignScreen(
                                         signer.sign(
                                             value,
                                             locationData,
-                                            faceImageUploadedObjectId,
+                                            faceInformation,
                                             context,
                                             resolution.validate
                                         )
@@ -479,22 +485,26 @@ fun QRCodeSignScreen(
                                         session.phoneNumber
                                     ))
                                         .let { client ->
-                                            val faceImageUploadedObjectId =
+                                            val faceInformation =
                                                 if (isFaceRequired) {
                                                     faceRecognitionData.faceImageObjectIds.getOrPut(
                                                         session.phoneNumber
                                                     ) {
-                                                        val bitmap =
+                                                        val (originalImage, stylizedImage) =
                                                             faceRecognitionData.capturedBitmaps.remove(
                                                                 session.phoneNumber
                                                             ) ?: throw ChaoxingPredictableException(
                                                                 "未拍摄${session.name}的人脸照片，无法上传"
                                                             )
                                                         faceRecognitionData.signUsedFaceBitmaps[session.phoneNumber] =
-                                                            bitmap
-                                                        ChaoxingCloudDriveHelper.uploadImage(
-                                                            client,
-                                                            bitmap
+                                                            stylizedImage
+                                                        ChaoxingUploadedFaceInformation(
+                                                            ChaoxingCloudDriveHelper.uploadImage(
+                                                                client,
+                                                                stylizedImage
+                                                            ),
+                                                            originalImage,
+                                                            stylizedImage
                                                         )
                                                     }
                                                 } else null
@@ -514,7 +524,7 @@ fun QRCodeSignScreen(
                                                 if (sign(
                                                         value,
                                                         locationData,
-                                                        faceImageUploadedObjectId,
+                                                        faceInformation,
                                                         context
                                                     )
                                                 ) {
@@ -532,7 +542,7 @@ fun QRCodeSignScreen(
                                                     sign(
                                                         value,
                                                         locationData,
-                                                        faceImageUploadedObjectId,
+                                                        faceInformation,
                                                         context,
                                                         resolution.validate
                                                     )
@@ -894,10 +904,21 @@ fun QRCodeSignScreen(
                                                     }.randomOrNull()
                                                 else images.randomOrNull()
                                             candidate?.let { image ->
-                                                faceRecognitionData.faceImageObjectIds[phoneNumber] =
-                                                    image.objectId
                                                 faceRecognitionData.storedFaceImageObjectIds[phoneNumber] =
                                                     image.objectId
+                                                BitmapFactory.decodeFile(
+                                                    ChaoxingFaceHelper.getFaceImageFile(
+                                                        context,
+                                                        image.objectId
+                                                    ).path
+                                                )?.let { storedBitmap ->
+                                                    faceRecognitionData.faceImageObjectIds[phoneNumber] =
+                                                        ChaoxingUploadedFaceInformation(
+                                                            image.objectId,
+                                                            storedBitmap,
+                                                            storedBitmap
+                                                        )
+                                                }
                                             }
                                         }
                                     }
@@ -946,14 +967,14 @@ fun QRCodeSignScreen(
                                 isSigning.value = false
                                 isFaceImageCaptured = false
                             }) { bitmaps, isUseProfileImage ->
-                                bitmaps.forEach { (string, bitmap) ->
+                                bitmaps.forEach { (string, images) ->
                                     faceRecognitionData.setStatus(
                                         if (isUseProfileImage) FaceRecognitionImageStatus.UseProfileImage
                                         else FaceRecognitionImageStatus.NewImageAdded,
                                         string,
                                         signUserList
                                     )
-                                    faceRecognitionData.capturedBitmaps[string] = bitmap
+                                    faceRecognitionData.capturedBitmaps[string] = images
                                     if (!isUseProfileImage) {
                                         faceRecognitionData.newImagePhones.add(string)
                                     }

@@ -46,7 +46,16 @@ open class ChaoxingParseDataException(
 
 fun Throwable.getPredictableMessage(): String {
     return if (this is ChaoxingPredictableException) {
-        this.message ?: this.toString()
+        val message = this.message ?: this.toString()
+        val errorMsg = generateSequence(this as Throwable) { it.cause }
+            .filterIsInstance<ChaoxingParseDataException>()
+            .firstOrNull()
+            ?.getDataErrorMsg()
+        if (errorMsg.isNullOrBlank() || message.contains(errorMsg)) {
+            message
+        } else {
+            "$message：$errorMsg"
+        }
     } else {
         "预期外错误: ${this::class.java.name}: ${this.localizedMessage ?: this.toString()}"
     }

@@ -101,11 +101,9 @@ class ChaoxingGestureSigner(
                 return@use it.checkSignResult()
             }
         }
-        tryResendSignWithValidate(captchaValidate, position)?.let { return@withContext it }
         val requestLocation = position?.toRequestLocation()
-        client.newCall(
-            Request.Builder().url(
-                URL_SIGN_NO_PARAMETER.newBuilder()
+        val request = Request.Builder().url(
+            URL_SIGN_NO_PARAMETER.newBuilder()
                     .addQueryParameter("activeId", destination.activeId.toString())
                     .addCourseIdParameter()
                     .addQueryParameter("uid", client.puid.toString())
@@ -128,13 +126,10 @@ class ChaoxingGestureSigner(
                     .addEnc2Parameter(signEnc2)
                     .addValidateQueryParameter(captchaValidate)
                     .build()
-            ).header(
-                "Referer", getOriginPreSignUrl().toString()
-            ).postSignForm().build()
-        ).execute().use {
-            it.checkResponseThrowException()
-            return@use it.checkSignResult(position)
-        }
+        ).header(
+            "Referer", getOriginPreSignUrl().toString()
+        ).postSignForm().build()
+        executeSignRequest(request, captchaValidate, null, null, position)
     }
 
     @Deprecated(

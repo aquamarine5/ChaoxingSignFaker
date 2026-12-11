@@ -16,6 +16,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.alibaba.fastjson2.JSONObject
 import io.sentry.Sentry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -263,6 +264,11 @@ fun installBaiduMapGlCrashGuard() {
 val Throwable.isSessionObsoletedCausing: Boolean
     get() = generateSequence(this) { it.cause }
         .any { it is ChaoxingUserSessionOutdatedException }
+
+fun ChaoxingParseDataException.getDataErrorMsg(): String? =
+    runCatching {
+        data?.let { JSONObject.parseObject(it)?.getString("errorMsg") }
+    }.getOrNull()
 
 fun Throwable.ifShouldDeselect(action: () -> Unit) {
     if (this is ChaoxingSigner.AlreadySignedException ||

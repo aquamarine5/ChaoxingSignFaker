@@ -20,6 +20,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignE
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeDetailEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeParseResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.QRCodeSignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
@@ -127,7 +128,7 @@ class ChaoxingQRCodeSigner(
     suspend fun sign(
         parseResult: ChaoxingQRCodeParseResult,
         position: ChaoxingLocationSignEntity?,
-        faceImageObjectId: String? = null,
+        faceInformation: ChaoxingUploadedFaceInformation? = null,
         context: Context,
         captchaValidate: String? = null
     ): Boolean =
@@ -149,13 +150,11 @@ class ChaoxingQRCodeSigner(
                     return@use it.checkSignResult(position)
                 }
             }
-            tryResendSignWithValidate(captchaValidate, position)?.let { return@withContext it }
             val requestLocation = position?.toRequestLocation()
             val urlBuilder = URL_SIGN_NO_PARAMETER.newBuilder()
             if (enc != null) urlBuilder.addQueryParameter("enc", enc)
-            client.newCall(
-                Request.Builder().url(
-                    urlBuilder
+            val request = Request.Builder().url(
+                urlBuilder
                         .addQueryParameter("name", client.name)
                         .addQueryParameter(
                             "activeId", (parseResult.aid ?: activeId).toString()
@@ -175,31 +174,28 @@ class ChaoxingQRCodeSigner(
                         .addValidateQueryParameter(captchaValidate)
                         .addLocationResultParameter(requestLocation)
                         .addFaceRecognitionParameter(
-                            faceImageObjectId,
+                            faceInformation,
                             context,
                             isCourseIdParameterAdded = true
                         )
                         .build()
-                ).header(
-                    "Referer", getOriginPreSignUrl().toString()
-                ).postSignForm().build()
-            ).execute().use {
-                it.checkResponseThrowException()
-                return@use it.checkSignResult(position)
-            }
+            ).header(
+                "Referer", getOriginPreSignUrl().toString()
+            ).postSignForm().build()
+            executeSignRequest(request, captchaValidate, faceInformation, context, position)
         }
 
     @Deprecated(
         "Use sign instead",
-        ReplaceWith("sign(parseResult, position, faceImageObjectId, context, captchaValidate)")
+        ReplaceWith("sign(parseResult, position, faceInformation, context, captchaValidate)")
     )
     suspend fun signWithCaptcha(
         parseResult: ChaoxingQRCodeParseResult,
         position: ChaoxingLocationSignEntity?,
         captchaValidate: String,
-        faceImageObjectId: String? = null,
+        faceInformation: ChaoxingUploadedFaceInformation? = null,
         context: Context
-    ) = sign(parseResult, position, faceImageObjectId, context, captchaValidate)
+    ) = sign(parseResult, position, faceInformation, context, captchaValidate)
 
     override val notSignedPageMarkers: List<String> = listOf("扫一扫")
 }

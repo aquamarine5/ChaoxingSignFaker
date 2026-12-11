@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
+import android.graphics.BitmapFactory
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCloudDriveHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCourseHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
@@ -83,6 +84,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingLocationSigner
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
@@ -325,12 +327,12 @@ fun LocationSignScreen(
                                 val selfPhoneNumber =
                                     ChaoxingHttpClient.instance!!.phoneNumber
                                 runCatching {
-                                    val faceImageUploadedObjectId =
+                                    val faceInformation =
                                         if (isFaceRequired) {
                                             faceRecognitionData.faceImageObjectIds.getOrPut(
                                                 selfPhoneNumber
                                             ) {
-                                                val bitmap =
+                                                val (originalImage, stylizedImage) =
                                                     faceRecognitionData.capturedBitmaps.remove(
                                                         selfPhoneNumber
                                                     )
@@ -338,16 +340,20 @@ fun LocationSignScreen(
                                                             "未拍摄人脸照片，无法上传"
                                                         )
                                                 faceRecognitionData.signUsedFaceBitmaps[selfPhoneNumber] =
-                                                    bitmap
-                                                ChaoxingCloudDriveHelper.uploadImage(
-                                                    ChaoxingHttpClient.instance!!,
-                                                    bitmap
+                                                    stylizedImage
+                                                ChaoxingUploadedFaceInformation(
+                                                    ChaoxingCloudDriveHelper.uploadImage(
+                                                        ChaoxingHttpClient.instance!!,
+                                                        stylizedImage
+                                                    ),
+                                                    originalImage,
+                                                    stylizedImage
                                                 )
                                             }
                                         } else null
                                     if (signer.sign(
                                             value,
-                                            faceImageUploadedObjectId,
+                                            faceInformation,
                                             context
                                         )
                                     ) {
@@ -361,7 +367,7 @@ fun LocationSignScreen(
                                             }
                                         signer.sign(
                                             value,
-                                            faceImageUploadedObjectId,
+                                            faceInformation,
                                             context,
                                             resolution.validate
                                         )
@@ -401,12 +407,12 @@ fun LocationSignScreen(
                                                 if (!(isAlwaysForceSign || bypassChecking)) checkSignStatusThrowException(
                                                     context
                                                 )
-                                                val faceImageUploadedObjectId =
+                                                val faceInformation =
                                                     if (isFaceRequired) {
                                                         faceRecognitionData.faceImageObjectIds.getOrPut(
                                                             session.phoneNumber
                                                         ) {
-                                                            val bitmap =
+                                                            val (originalImage, stylizedImage) =
                                                                 faceRecognitionData.capturedBitmaps.remove(
                                                                     session.phoneNumber
                                                                 )
@@ -414,16 +420,20 @@ fun LocationSignScreen(
                                                                         "未拍摄${session.name}的人脸照片，无法上传"
                                                                     )
                                                             faceRecognitionData.signUsedFaceBitmaps[session.phoneNumber] =
-                                                                bitmap
-                                                            ChaoxingCloudDriveHelper.uploadImage(
-                                                                client,
-                                                                bitmap
+                                                                stylizedImage
+                                                            ChaoxingUploadedFaceInformation(
+                                                                ChaoxingCloudDriveHelper.uploadImage(
+                                                                    client,
+                                                                    stylizedImage
+                                                                ),
+                                                                originalImage,
+                                                                stylizedImage
                                                             )
                                                         }
                                                     } else null
                                                 if (sign(
                                                         value,
-                                                        faceImageUploadedObjectId,
+                                                        faceInformation,
                                                         context
                                                     )
                                                 ) {
@@ -440,7 +450,7 @@ fun LocationSignScreen(
                                                         }
                                                     sign(
                                                         value,
-                                                        faceImageUploadedObjectId,
+                                                        faceInformation,
                                                         context,
                                                         resolution.validate
                                                     )
@@ -637,10 +647,21 @@ fun LocationSignScreen(
                                                 }.randomOrNull()
                                             else images.randomOrNull()
                                         candidate?.let { image ->
-                                            faceRecognitionData.faceImageObjectIds[phoneNumber] =
-                                                image.objectId
                                             faceRecognitionData.storedFaceImageObjectIds[phoneNumber] =
                                                 image.objectId
+                                            BitmapFactory.decodeFile(
+                                                ChaoxingFaceHelper.getFaceImageFile(
+                                                    context,
+                                                    image.objectId
+                                                ).path
+                                            )?.let { storedBitmap ->
+                                                faceRecognitionData.faceImageObjectIds[phoneNumber] =
+                                                    ChaoxingUploadedFaceInformation(
+                                                        image.objectId,
+                                                        storedBitmap,
+                                                        storedBitmap
+                                                    )
+                                            }
                                         }
                                     }
                                 }
@@ -680,14 +701,14 @@ fun LocationSignScreen(
                                 isSigning.value = false
                                 isFaceImageCaptured = false
                             }) { bitmaps, isUseProfileImage ->
-                            bitmaps.forEach { (string, bitmap) ->
+                            bitmaps.forEach { (string, images) ->
                                 faceRecognitionData.setStatus(
                                     if (isUseProfileImage) FaceRecognitionImageStatus.UseProfileImage
                                     else FaceRecognitionImageStatus.NewImageAdded,
                                     string,
                                     otherUserSessionForSignList
                                 )
-                                faceRecognitionData.capturedBitmaps[string] = bitmap
+                                faceRecognitionData.capturedBitmaps[string] = images
                                 if (!isUseProfileImage) {
                                     faceRecognitionData.newImagePhones.add(string)
                                 }
