@@ -10,6 +10,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import okhttp3.Call
@@ -39,7 +40,7 @@ open class ChaoxingHttpRequester internal constructor(
     val userAgent: String
         get() = chaoxingClientInfo.resolveUserAgent(sessionUniqueId, sessionDeviceModel)
 
-    var configuredFid by mutableIntStateOf(initialConfiguredFid)
+    var configuredFid by Snapshot.withMutableSnapshot { mutableIntStateOf(initialConfiguredFid) }
         protected set
 
     var storageCloudToken: String? = null

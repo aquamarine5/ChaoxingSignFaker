@@ -74,6 +74,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.components.CurrentDataStoreD
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.CustomizeClientCard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SnackbarAlertDialog
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SponsorCard
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.SwitchToChaoxingAppUiStyleTipsDialog
 import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.FontGilroy
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
@@ -134,6 +135,7 @@ fun SettingScreen(
         var isIgnoreAllConsistentDeviceCodeComponents by remember { mutableStateOf(false) }
         var isAllowExternalProviderFetchInformation by remember { mutableStateOf(false) }
         var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
+        var isSwitchToChaoxingAppUiStyleTipsDialogVisible by remember { mutableStateOf(false) }
         var isExternalProviderInformationTipsDialogVisible by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             context.chaoxingDataStore.data.first().apply {
@@ -733,6 +735,17 @@ fun SettingScreen(
                         },
                     lineHeight = 15.sp
                 )
+                IconButton(onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    isSwitchToChaoxingAppUiStyleTipsDialogVisible = true
+                }) {
+                    Icon(
+                        painterResource(R.drawable.ic_circle_question_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = Color.Gray
+                    )
+                }
                 VerticalDivider(
                     modifier = Modifier
                         .height(32.dp)
@@ -741,6 +754,15 @@ fun SettingScreen(
                 Switch(isChaoxingAppUiStyle, onCheckedChange = { checked ->
                     setChaoxingAppUiStyle(checked)
                 })
+            }
+            if (isSwitchToChaoxingAppUiStyleTipsDialogVisible) {
+                SwitchToChaoxingAppUiStyleTipsDialog(
+                    onSelect = {},
+                    isSelectionMode = false,
+                    onDismiss = {
+                        isSwitchToChaoxingAppUiStyleTipsDialogVisible = false
+                    }
+                )
             }
 
             Row(

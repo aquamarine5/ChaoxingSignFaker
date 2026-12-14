@@ -90,6 +90,7 @@ message Preferences{
   bool isIgnoreAllConsistentDeviceCodeComponents = 8;
   bool isAllowExternalProviderFetchInformation = 9;
   bool isChaoxingAppUiStyle = 10;
+  bool alreadyShowIsFreeSoftwareDialog = 11;
 }
 
 message ChaoxingCourseClass{

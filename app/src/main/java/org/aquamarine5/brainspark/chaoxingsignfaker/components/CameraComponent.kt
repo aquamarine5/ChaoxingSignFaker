@@ -167,8 +167,13 @@ fun CameraComponent(
                     cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
                 }
             DisposableEffect(lifecycleOwner) {
+                var isDisposed = false
                 future.addListener({
                     val cameraProvider = future.get()
+                    if (isDisposed) {
+                        cameraProvider.unbindAll()
+                        return@addListener
+                    }
                     cameraProvider.unbindAll()
                     preview.surfaceProvider = previewView.surfaceProvider
                     val requestedSelector =
@@ -190,7 +195,12 @@ fun CameraComponent(
                 }, ContextCompat.getMainExecutor(application))
 
                 onDispose {
-                    future.get().unbindAll()
+                    isDisposed = true
+                    runCatching {
+                        if (future.isDone) {
+                            future.get().unbindAll()
+                        }
+                    }
                 }
             }
             AndroidView(

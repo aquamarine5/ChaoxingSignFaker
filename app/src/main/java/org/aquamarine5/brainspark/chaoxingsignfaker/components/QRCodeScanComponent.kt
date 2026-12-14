@@ -211,8 +211,13 @@ fun QRCodeScanComponent(
                 }
             }
             DisposableEffect(lifecycleOwner) {
+                var isDisposed = false
                 cameraProviderFuture.addListener({
                     val cameraProvider = cameraProviderFuture.get()
+                    if (isDisposed) {
+                        cameraProvider.unbindAll()
+                        return@addListener
+                    }
                     cameraProvider.unbindAll()
 
                     controller.setImageAnalysisAnalyzer(
@@ -261,6 +266,7 @@ fun QRCodeScanComponent(
                     }
                 }, cameraExecutor)
                 onDispose {
+                    isDisposed = true
                     barcodeScanner.close()
                     controller.clearImageAnalysisAnalyzer()
                     controller.unbind()

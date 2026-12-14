@@ -1055,7 +1055,7 @@ fun QRCodeSignScreen(
                                             isShowSwitchToChaoxingAppUiStyleTips = false
                                         }
                                     )
-                                }
+                                } else {
                                 QRCodeScanComponent(
                                     isQRCodeScanPause,
                                     isQRCodeParsing,
@@ -1362,6 +1362,7 @@ fun QRCodeSignScreen(
                                             }
                                         }
                                     }
+                                }
                                 }
                             }
                         }

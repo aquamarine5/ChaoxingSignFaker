@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -160,7 +161,8 @@ class ChaoxingHttpClient internal constructor(
 
         var instance: ChaoxingHttpClient? = null
 
-        private var cloneInstanceState = mutableStateOf<ChaoxingHttpClient?>(null)
+        private var cloneInstanceState =
+            Snapshot.withMutableSnapshot { mutableStateOf<ChaoxingHttpClient?>(null) }
 
         var cloneInstance: ChaoxingHttpClient?
             get() = cloneInstanceState.value

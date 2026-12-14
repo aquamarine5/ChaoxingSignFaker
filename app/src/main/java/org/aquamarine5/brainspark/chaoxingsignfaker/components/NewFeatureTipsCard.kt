@@ -145,7 +145,11 @@ fun NewFeatureTipsCard(
 }
 
 @Composable
-fun SwitchToChaoxingAppUiStyleTipsDialog(onSelect: (Boolean) -> Unit) {
+fun SwitchToChaoxingAppUiStyleTipsDialog(
+    onSelect: (Boolean) -> Unit,
+    isSelectionMode: Boolean = true,
+    onDismiss: () -> Unit = {}
+) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
@@ -170,7 +174,9 @@ fun SwitchToChaoxingAppUiStyleTipsDialog(onSelect: (Boolean) -> Unit) {
         }
     }
     SnackbarAlertDialog(
-        onDismissRequest = {},
+        onDismissRequest = {
+            if (!isSelectionMode) onDismiss()
+        },
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false
@@ -207,10 +213,10 @@ fun SwitchToChaoxingAppUiStyleTipsDialog(onSelect: (Boolean) -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("学习通界面", fontWeight = FontWeight.Bold)
+                        Text("类学习通界面", fontWeight = FontWeight.Bold)
                         Image(
                             painterResource(R.drawable.img_chaoxing_app_ui_style_preview),
-                            contentDescription = "学习通界面",
+                            contentDescription = "类学习通界面",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(9f / 19f)
@@ -229,25 +235,36 @@ fun SwitchToChaoxingAppUiStyleTipsDialog(onSelect: (Boolean) -> Unit) {
                     "你可以随时在设置页修改此选项。",
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Button(
-                        onClick = { select(false) },
-                        modifier = Modifier.weight(1f)
+                if (isSelectionMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("默认界面")
-                    }
-                    Button(
-                        onClick = { select(true) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("学习通界面")
+                        Button(
+                            onClick = { select(false) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("默认界面")
+                        }
+                        Button(
+                            onClick = { select(true) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("类学习通界面")
+                        }
                     }
                 }
             }
         },
-        confirmButton = {}
+        confirmButton = {
+            if (!isSelectionMode) {
+                Button(onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    onDismiss()
+                }) {
+                    Text("知道了")
+                }
+            }
+        }
     )
 }

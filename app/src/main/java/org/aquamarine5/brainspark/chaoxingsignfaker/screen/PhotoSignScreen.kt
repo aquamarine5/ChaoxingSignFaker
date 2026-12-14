@@ -722,7 +722,7 @@ fun PhotoSignScreen(
                                                         false
                                                 }
                                             )
-                                        }
+                                        } else {
                                         var imageIndex by remember {
                                             mutableIntStateOf(
                                                 0
@@ -800,6 +800,7 @@ fun PhotoSignScreen(
                                                     isShowPhotoConfirmDialog = true
                                                 }
                                             }
+                                        }
                                         }
                                     }
                                 }
