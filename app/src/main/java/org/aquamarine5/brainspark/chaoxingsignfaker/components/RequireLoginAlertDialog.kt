@@ -10,9 +10,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +30,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
@@ -41,7 +43,7 @@ fun RequireLoginAlertDialog(
 ) {
     var isShowDialog by remember { mutableStateOf(true) }
     var phoneNumber by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val passwordState = rememberTextFieldState()
     var errorText by remember { mutableStateOf("") }
     val context = LocalContext.current
     val coroutineContext = rememberCoroutineScope()
@@ -62,11 +64,10 @@ fun RequireLoginAlertDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
+                    OutlinedSecureTextField(
+                        state = passwordState,
                         label = { Text("密码") },
-                        visualTransformation = PasswordVisualTransformation(),
+                        textObfuscationMode = TextObfuscationMode.Hidden,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -79,7 +80,11 @@ fun RequireLoginAlertDialog(
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
                         coroutineContext.launch {
                             runCatching {
-                                ChaoxingHttpClient.checkSharedEntity(phoneNumber, password, context)
+                                ChaoxingHttpClient.checkSharedEntity(
+                                    phoneNumber,
+                                    passwordState.text.toString(),
+                                    context
+                                )
                             }.onFailure {
                                 it.sentryReport()
                                 errorText = it.message ?: "登录失败"

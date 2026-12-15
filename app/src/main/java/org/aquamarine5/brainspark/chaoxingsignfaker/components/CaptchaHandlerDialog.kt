@@ -27,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,7 +76,7 @@ fun CaptchaHandlerDialog(
     var data by remember { mutableStateOf<ChaoxingCaptchaDataEntity?>(null) }
     var shadeImageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val cutoutImageUrl by remember(data) { mutableStateOf(data?.cutoutImageUrl) }
-    var sliderPosition by remember(data) { mutableFloatStateOf(0f) }
+    var lastAcceptedSliderValue by remember(data) { mutableFloatStateOf(0f) }
     var containerWidth by remember { mutableFloatStateOf(320f) }
     val snackbar = LocalSnackbarHostState.current
     val context = LocalContext.current
@@ -83,6 +84,9 @@ fun CaptchaHandlerDialog(
     val coroutineScope = rememberCoroutineScope()
     val density by remember(containerWidth) { mutableFloatStateOf(containerWidth / 320) }
     val sliderMaxValue = remember(containerWidth) { containerWidth - 56f * density }
+    val sliderState = remember(data, sliderMaxValue) {
+        SliderState(value = 0f, trackRange = 0f..sliderMaxValue)
+    }
 
     suspend fun loadShadeBitmap(captchaData: ChaoxingCaptchaDataEntity): Bitmap? =
         withContext(Dispatchers.IO) {
@@ -118,7 +122,8 @@ fun CaptchaHandlerDialog(
                     hapticFeedback.performHapticFeedback(
                         HapticFeedbackType.Reject
                     )
-                    sliderPosition = 0f
+                    sliderState.value = 0f
+                    lastAcceptedSliderValue = 0f
                     Toast.makeText(
                         context,
                         "验证失败，请重试",
@@ -211,7 +216,7 @@ fun CaptchaHandlerDialog(
                                 model = cutoutImageUrl,
                                 contentDescription = "滑块",
                                 modifier = Modifier
-                                    .offset { IntOffset((sliderPosition).toInt(), 0) }
+                                    .offset { IntOffset(sliderState.value.toInt(), 0) }
                                     .aspectRatio(56f / 160f)
                                     .fillMaxHeight()
                                     .zIndex(1f)
@@ -221,12 +226,13 @@ fun CaptchaHandlerDialog(
                         Spacer(modifier = Modifier.height(16.dp))
                         val isCheckingCaptcha = remember { AtomicBoolean(false) }
                         Slider(
-                            value = sliderPosition,
-                            onValueChange = {
+                            state = sliderState,
+                            onValueChange = { newValue ->
                                 if (isCheckingCaptcha.get()) {
-                                    return@Slider
+                                    sliderState.value = lastAcceptedSliderValue
+                                } else {
+                                    lastAcceptedSliderValue = newValue
                                 }
-                                sliderPosition = it
                             },
                             onValueChangeFinished = {
                                 if (isCheckingCaptcha.get()) {
@@ -238,7 +244,7 @@ fun CaptchaHandlerDialog(
                                         // (-8 ~ 272) + 28
                                         // 0 ~280
                                         val normalizedPosition =
-                                            (sliderPosition / sliderMaxValue) * 280f - 8
+                                            (sliderState.value / sliderMaxValue) * 280f - 8
 
                                         check(normalizedPosition, isCheckingCaptcha)
                                     }.onFailure {
@@ -254,7 +260,6 @@ fun CaptchaHandlerDialog(
                                     }
                                 }
                             },
-                            valueRange = 0f..sliderMaxValue,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

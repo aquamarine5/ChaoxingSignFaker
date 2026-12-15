@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +70,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -281,7 +287,8 @@ fun PasswordSignScreen(
                     }
                 } else if (c == ChaoxingSignActivityStatus.READY_TO_SIGN) {
                     val isSigning = remember { mutableStateOf(false) }
-                    var text by remember { mutableStateOf("") }
+                    val textState = rememberTextFieldState()
+                    val text by remember { derivedStateOf { textState.text.toString() } }
                     var locationData by remember { mutableStateOf<ChaoxingLocationSignEntity?>(null) }
                     val isBypassSign = remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
@@ -479,7 +486,7 @@ fun PasswordSignScreen(
                                         delay(1.seconds)
                                         if (isCheckingStatus == false) {
                                             isCheckingStatus = null
-                                            text = ""
+                                            textState.setTextAndPlaceCursorAtEnd("")
                                         }
                                     }
                                     Column {
@@ -511,7 +518,7 @@ fun PasswordSignScreen(
                                                             checked = isBypassSign.value,
                                                             onCheckedChange = {
                                                                 isBypassSign.value = it
-                                                                text = ""
+                                                                textState.setTextAndPlaceCursorAtEnd("")
                                                                 isCheckingSuccess =
                                                                     if (it) true else null
                                                             }
@@ -540,45 +547,47 @@ fun PasswordSignScreen(
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier.padding(0.dp, 6.dp)
                                                 )
-                                                BasicTextField(
-                                                    value = text,
-                                                    singleLine = true,
-                                                    onValueChange = { newText ->
-                                                        if (newText.length <= numberCount && newText.all { it.isDigit() }) {
-                                                            text = newText
-                                                            if (newText.length == numberCount) {
-                                                                coroutineScope.launch {
-                                                                    runCatching {
-                                                                        signer.checkSignCode(text)
-                                                                            .let {
-                                                                                isCheckingSuccess =
-                                                                                    it
-                                                                                if (it) {
-                                                                                    isCheckingStatus =
-                                                                                        true
-                                                                                    hapticFeedback.performHapticFeedback(
-                                                                                        HapticFeedbackType.Confirm
-                                                                                    )
-                                                                                    focusManager.clearFocus()
-                                                                                } else {
-                                                                                    isCheckingStatus =
-                                                                                        false
-                                                                                    hapticFeedback.performHapticFeedback(
-                                                                                        HapticFeedbackType.Reject
-                                                                                    )
-                                                                                }
-                                                                            }
-                                                                    }.onFailure {
-                                                                        isCheckingStatus = false
-                                                                        it.snackbarReport(
-                                                                            snackbarHost,
-                                                                            coroutineScope,
-                                                                            "签到码校验失败",
-                                                                            hapticFeedback
+                                                LaunchedEffect(text) {
+                                                    if (text.length == numberCount) {
+                                                        runCatching {
+                                                            signer.checkSignCode(text)
+                                                                .let {
+                                                                    isCheckingSuccess =
+                                                                        it
+                                                                    if (it) {
+                                                                        isCheckingStatus =
+                                                                            true
+                                                                        hapticFeedback.performHapticFeedback(
+                                                                            HapticFeedbackType.Confirm
+                                                                        )
+                                                                        focusManager.clearFocus()
+                                                                    } else {
+                                                                        isCheckingStatus =
+                                                                            false
+                                                                        hapticFeedback.performHapticFeedback(
+                                                                            HapticFeedbackType.Reject
                                                                         )
                                                                     }
                                                                 }
-                                                            }
+                                                        }.onFailure { throwable ->
+                                                            if (throwable is CancellationException) throw throwable
+                                                            isCheckingStatus = false
+                                                            throwable.snackbarReport(
+                                                                snackbarHost,
+                                                                coroutineScope,
+                                                                "签到码校验失败",
+                                                                hapticFeedback
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                BasicTextField(
+                                                    state = textState,
+                                                    lineLimits = TextFieldLineLimits.SingleLine,
+                                                    inputTransformation = InputTransformation {
+                                                        val newText = asCharSequence()
+                                                        if (newText.length > numberCount || newText.any { !it.isDigit() }) {
+                                                            replace(0, length, originalText)
                                                         }
                                                     },
                                                     keyboardOptions = KeyboardOptions(
@@ -594,7 +603,7 @@ fun PasswordSignScreen(
                                                         }
                                                         .wrapContentHeight(),
                                                     readOnly = isCheckingSuccess == true,
-                                                    decorationBox = {
+                                                    decorator = {
                                                         Row(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()

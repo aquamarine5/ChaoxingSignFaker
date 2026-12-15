@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,6 +30,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,8 +51,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -86,7 +87,7 @@ fun LoginPage(
     var phoneNumber by remember(destination.failureNetworkRedirectPhoneNumber) {
         mutableStateOf(destination.failureNetworkRedirectPhoneNumber ?: "")
     }
-    var password by remember { mutableStateOf("") }
+    val passwordState = rememberTextFieldState()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
@@ -130,13 +131,12 @@ fun LoginPage(
         Spacer(modifier = Modifier.height(8.dp))
         Text("输入密码：")
         var isPasswordVisible by remember { mutableStateOf(false) }
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            visualTransformation = if (isPasswordVisible) {
-                VisualTransformation.None
+        OutlinedSecureTextField(
+            state = passwordState,
+            textObfuscationMode = if (isPasswordVisible) {
+                TextObfuscationMode.Visible
             } else {
-                PasswordVisualTransformation()
+                TextObfuscationMode.Hidden
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(),
@@ -158,7 +158,11 @@ fun LoginPage(
                 focusManager.clearFocus()
                 coroutineScope.launch {
                     runCatching {
-                        ChaoxingHttpClient.create(phoneNumber, password, context)
+                        ChaoxingHttpClient.create(
+                            phoneNumber,
+                            passwordState.text.toString(),
+                            context
+                        )
                         UMengHelper.onLoginEvent(context, phoneNumber)
                     }.onFailure {
                         it.snackbarReport(
