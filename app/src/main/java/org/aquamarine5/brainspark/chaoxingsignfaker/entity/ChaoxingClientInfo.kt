@@ -62,7 +62,18 @@ data class ChaoxingClientInfo(
             apiVersion = "249"
         )
 
-        val presets: List<ChaoxingClientInfo> = listOf(DEFAULT, XUEZAIXIDIAN)
+        val HUALIONLINE = ChaoxingClientInfo(
+            identity = "@@hualionline",
+            packageName = "com.chaoxing.hualionline",
+            displayName = "华理在线",
+            userAgentTemplate = "Mozilla/5.0 (Linux; Android 12; {model} Build/V417IR; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/110.0.5481.154 Mobile Safari/537.36",
+            productId = "1000199",
+            versionName = "5.2.4",
+            versionCode = "854",
+            apiVersion = "81"
+        )
+
+        val presets: List<ChaoxingClientInfo> = listOf(DEFAULT, XUEZAIXIDIAN, HUALIONLINE)
 
         fun fromIdentity(identity: String): ChaoxingClientInfo? {
             if (identity == CUSTOM_IDENTITY) return null

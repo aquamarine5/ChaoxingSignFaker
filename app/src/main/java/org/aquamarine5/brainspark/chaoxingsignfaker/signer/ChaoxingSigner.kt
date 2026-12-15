@@ -458,7 +458,7 @@ abstract class ChaoxingSigner(
         if (it.code == 302 || body.contains("校验失败，未查询到活动数据")) {
             throw SignActivityNoPermissionException()
         }
-        if (!isOldSignVersion) postAnalysis()
+        // if (!isOldSignVersion) postAnalysis()
         return@use if (checkExpiredSign(body)) {
             ChaoxingSignActivityStatus.EXPIRED
         } else if (checkAlreadySign(body)) {
@@ -468,6 +468,8 @@ abstract class ChaoxingSigner(
         }
     }
 
+    @Deprecated("analysis and analysis2 are no longer used in the preSign page.")
+    @Suppress("DEPRECATION")
     open suspend fun postAnalysis() = withContext(Dispatchers.IO) {
         client.newCall(
             Request.Builder().get().url(
@@ -484,6 +486,7 @@ abstract class ChaoxingSigner(
         }
     }
 
+    @Deprecated("analysis and analysis2 are no longer used in the preSign page.")
     open suspend fun postAfterAnalysis(code: String) = withContext(Dispatchers.IO) {
         client.newCall(
             Request.Builder().get().url(
