@@ -23,6 +23,7 @@ import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner.ChaoxingPhotoSignException
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner.Companion.URL_CLOUD_UPLOAD
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
@@ -68,10 +69,17 @@ object ChaoxingCloudDriveHelper {
     }
 
     suspend fun uploadImage(client: ChaoxingHttpRequester, image: Bitmap): String =
+        uploadImageWithMetadata(client, image).objectId
+
+    suspend fun uploadImageWithMetadata(
+        client: ChaoxingHttpRequester,
+        image: Bitmap
+    ): ChaoxingUploadedImage =
         withContext(Dispatchers.IO) {
             val filename = "${UUID.randomUUID()}.jpg"
             ByteArrayOutputStream().use { out ->
                 image.compress(Bitmap.CompressFormat.JPEG, 50, out)
+                val bytes = out.toByteArray()
                 client.newCall(
                     Request.Builder().url(URL_CLOUD_UPLOAD + getCloudToken(client)).post(
                         MultipartBody.Builder().setType(MultipartBody.FORM)
@@ -79,13 +87,22 @@ object ChaoxingCloudDriveHelper {
                             .addFormDataPart(
                                 "file",
                                 filename,
-                                out.toByteArray().toRequestBody("image/jpeg".toMediaType())
+                                bytes.toRequestBody("image/jpeg".toMediaType())
                             )
                             .build()
                     ).build()
                 ).execute().use {
                     it.checkResponseThrowException()
-                    JSONObject.parseObject(it.body.string()).getString("objectId")
+                    ChaoxingUploadedImage(
+                        objectId = JSONObject.parseObject(it.body.string()).getString("objectId"),
+                        originalImage = image,
+                        stylizedImage = image,
+                        name = filename,
+                        width = image.width,
+                        height = image.height,
+                        type = "jpg",
+                        size = bytes.size.toLong()
+                    )
                 }
             }
         }

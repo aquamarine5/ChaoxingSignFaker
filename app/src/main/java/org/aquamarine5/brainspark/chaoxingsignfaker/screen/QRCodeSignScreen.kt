@@ -119,7 +119,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionImageStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
@@ -413,7 +413,7 @@ fun QRCodeSignScreen(
                                                         )
                                                 faceRecognitionData.signUsedFaceBitmaps[selfPhoneNumber] =
                                                     stylizedImage
-                                                ChaoxingUploadedFaceInformation(
+                                                ChaoxingUploadedImage(
                                                     ChaoxingCloudDriveHelper.uploadImage(
                                                         ChaoxingHttpClient.instance!!,
                                                         stylizedImage
@@ -498,7 +498,7 @@ fun QRCodeSignScreen(
                                                             )
                                                         faceRecognitionData.signUsedFaceBitmaps[session.phoneNumber] =
                                                             stylizedImage
-                                                        ChaoxingUploadedFaceInformation(
+                                                        ChaoxingUploadedImage(
                                                             ChaoxingCloudDriveHelper.uploadImage(
                                                                 client,
                                                                 stylizedImage
@@ -913,7 +913,7 @@ fun QRCodeSignScreen(
                                                     ).path
                                                 )?.let { storedBitmap ->
                                                     faceRecognitionData.faceImageObjectIds[phoneNumber] =
-                                                        ChaoxingUploadedFaceInformation(
+                                                        ChaoxingUploadedImage(
                                                             image.objectId,
                                                             storedBitmap,
                                                             storedBitmap

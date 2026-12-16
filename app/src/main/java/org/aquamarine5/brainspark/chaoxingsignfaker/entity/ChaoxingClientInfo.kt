@@ -13,14 +13,15 @@ data class ChaoxingClientInfo(
     val packageName: String,
     val displayName: String,
     val userAgentTemplate: String,
+    val webViewUserAgentTemplate: String,
     private val productId: String,
-    private val versionName: String,
+    val applicationVersion: String,
     private val versionCode: String,
     private val apiVersion: String,
     private val isAzeroth: Boolean = false,
     val isCustom: Boolean = false,
 ) {
-    fun resolveUserAgent(uniqueId: String, deviceModel: String): String =
+    fun resolveNativeUserAgent(uniqueId: String, deviceModel: String): String =
         if (isCustom) {
             ChaoxingDeviceInfoHelper.overrideDeviceModel(userAgentTemplate, deviceModel)
         } else {
@@ -29,7 +30,24 @@ data class ChaoxingClientInfo(
                 deviceModel = deviceModel,
                 packageName = packageName,
                 productId = productId,
-                versionName = versionName,
+                versionName = applicationVersion,
+                versionCode = versionCode,
+                apiVersion = apiVersion,
+                uniqueId = uniqueId,
+                isAzeroth = isAzeroth
+            )
+        }
+
+    fun resolveWebviewUserAgent(uniqueId: String, deviceModel: String): String =
+        if (isCustom) {
+            ChaoxingDeviceInfoHelper.overrideDeviceModel(userAgentTemplate, deviceModel)
+        } else {
+            ChaoxingDeviceInfoHelper.buildUserAgent(
+                httpAgent = webViewUserAgentTemplate.replace("{model}", deviceModel),
+                deviceModel = deviceModel,
+                packageName = packageName,
+                productId = productId,
+                versionName = applicationVersion,
                 versionCode = versionCode,
                 apiVersion = apiVersion,
                 uniqueId = uniqueId,
@@ -45,10 +63,11 @@ data class ChaoxingClientInfo(
             packageName = "com.chaoxing.mobile",
             displayName = "学习通",
             userAgentTemplate = ChaoxingDeviceInfoHelper.systemHttpAgentTemplate(),
+            webViewUserAgentTemplate = ChaoxingDeviceInfoHelper.systemWebViewAgentTemplate(),
             productId = "3",
-            versionName = "6.7.5",
-            versionCode = "10941",
-            apiVersion = "314"
+            applicationVersion = "7.0.7",
+            versionCode = "10998",
+            apiVersion = "343"
         )
 
         val XUEZAIXIDIAN = ChaoxingClientInfo(
@@ -56,8 +75,9 @@ data class ChaoxingClientInfo(
             packageName = "com.chaoxing.mobile.xuezaixidian",
             displayName = "学在西电",
             userAgentTemplate = ChaoxingDeviceInfoHelper.systemHttpAgentTemplate(),
+            webViewUserAgentTemplate = ChaoxingDeviceInfoHelper.systemWebViewAgentTemplate(),
             productId = "1000149",
-            versionName = "6.3.7",
+            applicationVersion = "6.3.7",
             versionCode = "6005",
             apiVersion = "249"
         )
@@ -67,8 +87,9 @@ data class ChaoxingClientInfo(
             packageName = "com.chaoxing.hualionline",
             displayName = "华理在线",
             userAgentTemplate = "Mozilla/5.0 (Linux; Android 12; {model} Build/V417IR; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/110.0.5481.154 Mobile Safari/537.36",
+            webViewUserAgentTemplate = "Mozilla/5.0 (Linux; Android 12; {model} Build/V417IR; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/110.0.5481.154 Mobile Safari/537.36",
             productId = "1000199",
-            versionName = "5.2.4",
+            applicationVersion = "5.2.4",
             versionCode = "854",
             apiVersion = "81"
         )

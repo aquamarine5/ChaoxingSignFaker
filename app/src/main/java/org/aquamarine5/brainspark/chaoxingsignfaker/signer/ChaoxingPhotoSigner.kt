@@ -6,6 +6,8 @@
 
 package org.aquamarine5.brainspark.chaoxingsignfaker.signer
 
+import android.content.Context
+import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,9 +16,11 @@ import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingActivityHelper.NO_SIGN_OFF_EVENT
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.ChaoxingPhotoActivityEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
 
 
 class ChaoxingPhotoSigner(
@@ -56,9 +60,10 @@ class ChaoxingPhotoSigner(
             )
         }
 
-    private fun HttpUrl.Builder.addPhotoSignParameter(
-        objectId: String?,
-        captchaValidate: String?
+    private suspend fun HttpUrl.Builder.addPhotoSignParameter(
+        uploadedImage: ChaoxingUploadedImage?,
+        captchaValidate: String?,
+        context: Context? = null
     ): HttpUrl.Builder {
         addQueryParameter("activeId", photoActivityEntity.activeId.toString())
         addCourseIdParameter()
@@ -69,12 +74,51 @@ class ChaoxingPhotoSigner(
         addQueryParameter("longitude", "-1")
         addQueryParameter("appType", "15")
         addQueryParameter("fid", client.configuredFid.toString())
-        if (objectId != null) addQueryParameter("objectId", objectId)
+        if (uploadedImage != null) addQueryParameter("objectId", uploadedImage.objectId)
         addQueryParameter("name", client.name)
         addValidateQueryParameter(captchaValidate)
         addQueryParameter("deviceCode", client.deviceCode)
         addEnc2Parameter(signEnc2)
+        if (uploadedImage != null) {
+            requirePredictable(context != null) { "拍照签名缺少上下文" }
+            addQueryParameter(
+                "photoResult",
+                buildPhotoResult(uploadedImage, context)
+            )
+        }
         return this
+    }
+
+    private suspend fun buildPhotoResult(
+        uploadedImage: ChaoxingUploadedImage,
+        context: Context
+    ): String {
+        val credentials = getSigningCredentials(context)
+        val name = uploadedImage.name
+        requirePredictable(name != null) { "拍照文件缺少文件名" }
+        val type = uploadedImage.type
+        requirePredictable(type != null) { "拍照文件缺少类型" }
+        requirePredictable(uploadedImage.width > 0 && uploadedImage.height > 0 && uploadedImage.size > 0L) {
+            "拍照文件元数据不完整"
+        }
+        val file = JSONObject()
+            .fluentPut("name", name)
+            .fluentPut("objectid", uploadedImage.objectId)
+            .fluentPut("width", uploadedImage.width)
+            .fluentPut("height", uploadedImage.height)
+            .fluentPut("type", type)
+            .fluentPut("size", uploadedImage.size)
+            .fluentPut("isMirror", 0)
+        val files = JSONArray(listOf(file))
+        return JSONObject()
+            .fluentPut("camera", 5)
+            .fluentPut("files", files.toJSONString())
+            .fluentPut("result", 1)
+            .fluentPut(
+                "signConfig",
+                buildSignConfig(credentials, uploadedImage.objectId, true)
+            )
+            .toString()
     }
 
     suspend fun signByClick(captchaValidate: String? = null): Boolean =
@@ -105,8 +149,9 @@ class ChaoxingPhotoSigner(
         }
 
     suspend fun signByImage(
-        objectId: String,
-        captchaValidate: String? = null
+        uploadedImage: ChaoxingUploadedImage,
+        captchaValidate: String? = null,
+        context: Context
     ): Boolean =
         withContext(Dispatchers.IO) {
             if (isOldSignVersion) {
@@ -117,7 +162,7 @@ class ChaoxingPhotoSigner(
                             .addQueryParameter("latitude", "-1")
                             .addQueryParameter("longitude", "-1")
                             .addQueryParameter("fid", "0")
-                            .addQueryParameter("objectId", objectId)
+                            .addQueryParameter("objectId", uploadedImage.objectId)
                             .build()
                     ).get().build()
                 ).execute().use {
@@ -127,7 +172,7 @@ class ChaoxingPhotoSigner(
             }
             val request = Request.Builder().url(
                 URL_SIGN_NO_PARAMETER.newBuilder()
-                    .addPhotoSignParameter(objectId, captchaValidate)
+                    .addPhotoSignParameter(uploadedImage, captchaValidate, context)
                     .build()
             ).header(
                 "Referer", getOriginPreSignUrl().toString()
@@ -138,9 +183,16 @@ class ChaoxingPhotoSigner(
     @Deprecated("Use signByClick instead", ReplaceWith("signByClick(captchaValidate)"))
     suspend fun signByClickWithCaptcha(validateValue: String) = signByClick(validateValue)
 
-    @Deprecated("Use signByImage instead", ReplaceWith("signByImage(objectId, captchaValidate)"))
-    suspend fun signByImageWithCaptcha(objectId: String, validateValue: String) =
-        signByImage(objectId, validateValue)
+    @Deprecated(
+        "Use signByImage instead",
+        ReplaceWith("signByImage(uploadedImage, validateValue, context)")
+    )
+    suspend fun signByImageWithCaptcha(
+        uploadedImage: ChaoxingUploadedImage,
+        validateValue: String,
+        context: Context
+    ) =
+        signByImage(uploadedImage, validateValue, context)
 
 
     suspend fun ifPhotoRequiredLogin(): Pair<Boolean, ChaoxingSignOutEntity> {

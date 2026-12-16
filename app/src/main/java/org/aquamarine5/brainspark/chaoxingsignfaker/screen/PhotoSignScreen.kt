@@ -471,11 +471,11 @@ fun PhotoSignScreen(
                                     context = context,
                                     onSelfSigning = { value ->
                                         runCatching {
-                                            ChaoxingCloudDriveHelper.uploadImage(
+                                            ChaoxingCloudDriveHelper.uploadImageWithMetadata(
                                                 ChaoxingHttpClient.instance!!,
                                                 randomizeStylizeImage(value[0])
-                                            ).let { objectId ->
-                                                if (signer.signByImage(objectId)) {
+                                            ).let { uploadedImage ->
+                                                if (signer.signByImage(uploadedImage, context = context)) {
                                                     val resolution =
                                                         suspendCancellableCoroutine { continuation ->
                                                             captchaValidateParams =
@@ -487,8 +487,9 @@ fun PhotoSignScreen(
                                                                 }
                                                         }
                                                     signer.signByImage(
-                                                        objectId,
-                                                        resolution.validate
+                                                        uploadedImage,
+                                                        resolution.validate,
+                                                        context
                                                     )
                                                     return@runCatching ChaoxingSignResult(
                                                         isCaptchaSigning = true,
@@ -521,8 +522,8 @@ fun PhotoSignScreen(
                                                     if (!(isAlwaysForceSign || bypassChecking)) checkSignStatusThrowException(
                                                         context
                                                     )
-                                                    val objectId =
-                                                        ChaoxingCloudDriveHelper.uploadImage(
+                                                    val uploadedImage =
+                                                        ChaoxingCloudDriveHelper.uploadImageWithMetadata(
                                                             client,
                                                             randomizeStylizeImage(
                                                                 value[bitmapIndexList.indexOf(
@@ -530,7 +531,7 @@ fun PhotoSignScreen(
                                                                 )]
                                                             )
                                                         )
-                                                    if (signByImage(objectId)) {
+                                                    if (signByImage(uploadedImage, context = context)) {
                                                         val resolution =
                                                             suspendCancellableCoroutine { continuation ->
                                                                 captchaValidateParams =
@@ -543,8 +544,9 @@ fun PhotoSignScreen(
                                                                     }
                                                             }
                                                         this.signByImage(
-                                                            objectId,
-                                                            resolution.validate
+                                                            uploadedImage,
+                                                            resolution.validate,
+                                                            context
                                                         )
                                                         return@runCatching ChaoxingSignResult(
                                                             isCaptchaSigning = true,

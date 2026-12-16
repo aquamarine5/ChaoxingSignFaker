@@ -239,7 +239,7 @@ class ChaoxingHttpClient internal constructor(
                                 newBuilder()
                                     .header(
                                         "User-Agent",
-                                        chaoxingClientInfo.resolveUserAgent(
+                                        chaoxingClientInfo.resolveNativeUserAgent(
                                             sessionUniqueId,
                                             sessionDeviceModel
                                         )
@@ -337,18 +337,16 @@ class ChaoxingHttpClient internal constructor(
                             .apply {
                                 runCatching {
                                     ChaoxingDeviceInfoHelper.buildEncryptedDeviceInfo(
-                                        context,
-                                        otherUserSession?.deviceModel
+                                        context
                                     )
-                                }.onSuccess {
-                                    post(
-                                        FormBody.Builder().apply {
-                                            add(
-                                                "data",
-                                                it
-                                            )
-                                        }.build()
+                                }.onSuccess { encryptedDeviceInfo ->
+                                    url(
+                                        URL_USER_INFO.newBuilder()
+                                            .addQueryParameter("ft", "true")
+                                            .addQueryParameter("data", encryptedDeviceInfo)
+                                            .build()
                                     )
+                                    get()
                                 }.onFailure {
                                     if (it is CancellationException) throw it
                                     withContext(Dispatchers.Main) {
@@ -360,6 +358,11 @@ class ChaoxingHttpClient internal constructor(
                                     }
                                     if (it !is PackageManager.NameNotFoundException)
                                         it.sentryReport()
+                                    url(
+                                        URL_USER_INFO.newBuilder()
+                                            .addQueryParameter("ft", "true")
+                                            .build()
+                                    )
                                     get()
                                 }
                             }
@@ -549,7 +552,7 @@ class ChaoxingHttpClient internal constructor(
                 val knownDeviceModel =
                     ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(context, phoneNumber)
                 val sessionUserAgent =
-                    chaoxingClientInfo.resolveUserAgent(knownUniqueId, knownDeviceModel)
+                    chaoxingClientInfo.resolveNativeUserAgent(knownUniqueId, knownDeviceModel)
                 val tempOkHttpClient =
                     instance!!.okHttpClient.newBuilder()
                         .addInterceptor { chain ->

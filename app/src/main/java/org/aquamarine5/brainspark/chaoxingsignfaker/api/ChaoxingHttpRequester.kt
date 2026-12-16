@@ -38,7 +38,7 @@ open class ChaoxingHttpRequester internal constructor(
     internal val sessionDeviceModel: String,
 ) {
     val userAgent: String
-        get() = chaoxingClientInfo.resolveUserAgent(sessionUniqueId, sessionDeviceModel)
+        get() = chaoxingClientInfo.resolveNativeUserAgent(sessionUniqueId, sessionDeviceModel)
 
     var configuredFid by Snapshot.withMutableSnapshot { mutableIntStateOf(initialConfiguredFid) }
         protected set
@@ -82,6 +82,8 @@ open class ChaoxingHttpRequester internal constructor(
     }
 
     suspend fun toChaoxingHttpClient(context: Context): ChaoxingHttpClient {
+        (this as? ChaoxingHttpClient)?.let { return it }
+        ChaoxingHttpRequesterPool.getCachedClient(this)?.let { return it }
         val (userEntity, puid) = ChaoxingHttpClient.getInfoWithIdentity(
             okHttpClient,
             context,
@@ -120,7 +122,7 @@ open class ChaoxingHttpRequester internal constructor(
                 }.build()
             }
         }
-        return ChaoxingHttpClient(
+        val createdClient = ChaoxingHttpClient(
             userEntity = userEntity,
             name = userEntity.name,
             puid = puid,
@@ -130,6 +132,8 @@ open class ChaoxingHttpRequester internal constructor(
             sessionUniqueId = sessionUniqueId,
             sessionDeviceModel = sessionDeviceModel,
         )
+        ChaoxingHttpRequesterPool.cacheClient(this, createdClient)
+        return ChaoxingHttpRequesterPool.getCachedClient(this) ?: createdClient
     }
 
     companion object {
@@ -240,7 +244,7 @@ open class ChaoxingHttpRequester internal constructor(
                             ) {
                                 newBuilder().header(
                                     "User-Agent",
-                                    chaoxingClientInfo.resolveUserAgent(
+                                    chaoxingClientInfo.resolveNativeUserAgent(
                                         sessionUniqueId,
                                         sessionDeviceModel
                                     )
@@ -301,7 +305,7 @@ open class ChaoxingHttpRequester internal constructor(
                             ) {
                                 newBuilder().header(
                                     "User-Agent",
-                                    chaoxingClientInfo.resolveUserAgent(
+                                    chaoxingClientInfo.resolveNativeUserAgent(
                                         sessionUniqueId,
                                         sessionDeviceModel
                                     )

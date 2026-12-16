@@ -25,8 +25,6 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrow
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkThrowFaceException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.storedData
 import java.io.File
-import java.security.MessageDigest
-import java.util.TreeMap
 
 object ChaoxingFaceHelper {
     val storedFaceRecognitionImages: StoredData<Context, Map<String, List<ChaoxingFaceRecognitionImage>>> =
@@ -121,25 +119,12 @@ object ChaoxingFaceHelper {
             ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 cid，请刷新账号信息后重试")
         val sc = deviceInfo.getString("sc")?.takeIf { it.isNotBlank() }
             ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 sc，请刷新账号信息后重试")
-        val signedFields = TreeMap<String, String>().apply {
-            putAll(fields)
-            put("cxtime", cxtime)
-            put("cxcid", cxcid)
-        }
-        val raw = buildString {
-            signedFields.forEach { (key, value) ->
-                append(key)
-                append(value)
-            }
-            append(sc)
-        }
         fluentPut("cxcid", cxcid)
-        fluentPut("signToken", md5(raw))
+        fluentPut(
+            "signToken",
+            ChaoxingDeviceInfoHelper.buildSignToken(cxcid, sc, cxtime, fields)
+        )
     }
-
-    private fun md5(value: String): String =
-        MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
 
     fun getFaceImageFile(context: Context, objectId: String): File {

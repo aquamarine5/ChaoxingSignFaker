@@ -169,7 +169,7 @@ object ChaoxingOtherUserHelper {
                 .setDeviceModel(
                     ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(context, session.phoneNumber)
                 ).build()
-            val sessionUserAgent = chaoxingClientInfo.resolveUserAgent(
+            val sessionUserAgent = chaoxingClientInfo.resolveNativeUserAgent(
                 sessionForLogin.uniqueId,
                 sessionForLogin.deviceModel
             )
@@ -313,7 +313,7 @@ object ChaoxingOtherUserHelper {
                 ?: ChaoxingDeviceInfoHelper.randomDeviceModel()
             val isEnhancedDeviceInformation = existedSession?.isEnhancedDeviceInformation == true ||
                     (sharedEntity.uniqueId?.isNotEmpty() == true && sharedEntity.deviceModel?.isNotEmpty() == true)
-            val sessionUserAgent = chaoxingClientInfo.resolveUserAgent(
+            val sessionUserAgent = chaoxingClientInfo.resolveNativeUserAgent(
                 sessionUniqueId,
                 sessionDeviceModel
             )
