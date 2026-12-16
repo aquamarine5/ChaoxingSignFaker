@@ -8,8 +8,13 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.entity
 
 import android.graphics.Bitmap
 
-data class ChaoxingUploadedFaceInformation(
+data class ChaoxingUploadedImage(
     val objectId: String,
     val originalImage: Bitmap,
-    val stylizedImage: Bitmap
+    val stylizedImage: Bitmap,
+    val name: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    val type: String? = null,
+    val size: Long = 0L
 )

@@ -20,7 +20,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignE
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeDetailEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeParseResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.QRCodeSignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
@@ -128,7 +128,7 @@ class ChaoxingQRCodeSigner(
     suspend fun sign(
         parseResult: ChaoxingQRCodeParseResult,
         position: ChaoxingLocationSignEntity?,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context,
         captchaValidate: String? = null
     ): Boolean =
@@ -172,7 +172,7 @@ class ChaoxingQRCodeSigner(
                         .addCourseIdParameter()
                         .addEnc2Parameter(signEnc2)
                         .addValidateQueryParameter(captchaValidate)
-                        .addLocationResultParameter(requestLocation)
+                        .addLocationResultParameter(requestLocation, context)
                         .addFaceRecognitionParameter(
                             faceInformation,
                             context,
@@ -193,7 +193,7 @@ class ChaoxingQRCodeSigner(
         parseResult: ChaoxingQRCodeParseResult,
         position: ChaoxingLocationSignEntity?,
         captchaValidate: String,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context
     ) = sign(parseResult, position, faceInformation, context, captchaValidate)
 

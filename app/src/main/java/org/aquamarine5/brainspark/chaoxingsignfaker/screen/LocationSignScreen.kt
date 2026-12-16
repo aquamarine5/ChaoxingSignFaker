@@ -84,7 +84,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingLocationSigner
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
@@ -341,7 +341,7 @@ fun LocationSignScreen(
                                                         )
                                                 faceRecognitionData.signUsedFaceBitmaps[selfPhoneNumber] =
                                                     stylizedImage
-                                                ChaoxingUploadedFaceInformation(
+                                                ChaoxingUploadedImage(
                                                     ChaoxingCloudDriveHelper.uploadImage(
                                                         ChaoxingHttpClient.instance!!,
                                                         stylizedImage
@@ -421,7 +421,7 @@ fun LocationSignScreen(
                                                                     )
                                                             faceRecognitionData.signUsedFaceBitmaps[session.phoneNumber] =
                                                                 stylizedImage
-                                                            ChaoxingUploadedFaceInformation(
+                                                            ChaoxingUploadedImage(
                                                                 ChaoxingCloudDriveHelper.uploadImage(
                                                                     client,
                                                                     stylizedImage
@@ -656,7 +656,7 @@ fun LocationSignScreen(
                                                 ).path
                                             )?.let { storedBitmap ->
                                                 faceRecognitionData.faceImageObjectIds[phoneNumber] =
-                                                    ChaoxingUploadedFaceInformation(
+                                                    ChaoxingUploadedImage(
                                                         image.objectId,
                                                         storedBitmap,
                                                         storedBitmap

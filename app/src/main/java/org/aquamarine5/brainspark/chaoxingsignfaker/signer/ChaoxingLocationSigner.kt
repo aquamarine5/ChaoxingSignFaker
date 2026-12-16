@@ -17,7 +17,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationDetailEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.GetLocationDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 
@@ -55,7 +55,7 @@ class ChaoxingLocationSigner(
 
     suspend fun sign(
         signLocation: ChaoxingLocationSignEntity,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context,
         captchaValidate: String? = null
     ): Boolean =
@@ -100,7 +100,7 @@ class ChaoxingLocationSigner(
                         .addQueryParameter("vpProbability", "-1")
                         .addQueryParameter("vpStrategy", "")
                         .addEnc2Parameter(signEnc2)
-                        .addLocationResultParameter(requestLocation)
+                        .addLocationResultParameter(requestLocation, context)
                         .addFaceRecognitionParameter(
                             faceInformation,
                             context,
@@ -120,7 +120,7 @@ class ChaoxingLocationSigner(
     suspend fun signWithCaptcha(
         signLocation: ChaoxingLocationSignEntity,
         validateValue: String,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context
     ) = sign(signLocation, faceInformation, context, validateValue)
 

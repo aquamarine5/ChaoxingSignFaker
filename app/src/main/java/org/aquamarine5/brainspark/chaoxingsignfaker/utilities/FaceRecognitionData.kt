@@ -21,14 +21,14 @@ import androidx.compose.runtime.snapshots.SnapshotStateSet
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingOtherUserSession
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 
 @Stable
 class FaceRecognitionData {
     val imageIconList: FaceRecognitionImageIconState = mutableStateOf(emptyList())
     val capturedBitmaps: SnapshotStateMap<String, Pair<Bitmap, Bitmap>> = mutableStateMapOf()
     val newImagePhones: SnapshotStateSet<String> = mutableStateSetOf()
-    val faceImageObjectIds: SnapshotStateMap<String, ChaoxingUploadedFaceInformation> =
+    val faceImageObjectIds: SnapshotStateMap<String, ChaoxingUploadedImage> =
         mutableStateMapOf()
     val storedFaceImageObjectIds: SnapshotStateMap<String, String> = mutableStateMapOf()
     val failedPhoneNumbers: SnapshotStateList<String> = mutableStateListOf()
