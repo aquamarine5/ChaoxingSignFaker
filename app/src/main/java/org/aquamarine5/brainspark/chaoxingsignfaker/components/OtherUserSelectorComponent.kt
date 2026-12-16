@@ -43,6 +43,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -58,6 +61,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,8 +96,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -119,8 +121,8 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingOtherUserS
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.OtherUserTagType
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
-import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.TAG_COLOR_UNSPECIFIED
+import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionData
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionImageStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
@@ -224,7 +226,7 @@ fun OtherUserSelectorComponent(
                         ) { Text("重试") }
                     } else {
                         Text("在最近一次的签到过程中检测到用户 ${signUserList[repairSessionIndex!!].name} 的登录状态异常，重新登录后可修复此问题。")
-                        var password by remember { mutableStateOf("") }
+                        val passwordState = rememberTextFieldState()
                         OutlinedTextField(
                             value = signUserList[repairSessionIndex!!].phoneNumber,
                             onValueChange = { },
@@ -235,14 +237,13 @@ fun OtherUserSelectorComponent(
                         )
                         var isPasswordVisible by remember { mutableStateOf(false) }
                         var errorMessage by remember { mutableStateOf("") }
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
+                        OutlinedSecureTextField(
+                            state = passwordState,
                             label = { Text("密码") },
-                            visualTransformation = if (isPasswordVisible) {
-                                VisualTransformation.None
+                            textObfuscationMode = if (isPasswordVisible) {
+                                TextObfuscationMode.Visible
                             } else {
-                                PasswordVisualTransformation()
+                                TextObfuscationMode.Hidden
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             modifier = Modifier.fillMaxWidth(),
@@ -265,7 +266,7 @@ fun OtherUserSelectorComponent(
                                             ).show()
                                         } else {
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            password = result.toString()
+                                            passwordState.setTextAndPlaceCursorAtEnd(result.toString())
                                             isPasswordVisible = true
                                         }
                                     }) {
@@ -298,7 +299,7 @@ fun OtherUserSelectorComponent(
                                         ChaoxingOtherUserHelper.repairOtherUserSession(
                                             context,
                                             sessionToRepair,
-                                            password
+                                            passwordState.text.toString()
                                         )
                                     }
                                 }.onSuccess { repairedSession ->
@@ -1132,8 +1133,14 @@ fun OtherUserSelectorComponent(
                                                         .size(14.dp),
                                                     tint = when {
                                                         isDeviceCodeDuplicated -> Color(0xFFFF9800)
-                                                        isDeviceInformationOutdated -> Color(0xFFC08EAF)
-                                                        session.isNotRandomizedDeviceCode -> Color(0xFF4CAF50)
+                                                        isDeviceInformationOutdated -> Color(
+                                                            0xFFC08EAF
+                                                        )
+
+                                                        session.isNotRandomizedDeviceCode -> Color(
+                                                            0xFF4CAF50
+                                                        )
+
                                                         else -> Color(0xFFFF9800)
                                                     }
                                                 )

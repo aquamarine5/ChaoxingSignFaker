@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -140,7 +141,7 @@ class ChaoxingHttpClient internal constructor(
                 else cookie
             }
 
-        private fun updateJarFidCookie(okHttpClient: OkHttpClient, fid: Int) {
+        internal fun updateJarFidCookie(okHttpClient: OkHttpClient, fid: Int) {
             val url = "https://chaoxing.com".toHttpUrl()
             val cookies = okHttpClient.cookieJar.loadForRequest(url)
             if (cookies.none { it.name == "fid" }) return
@@ -160,7 +161,8 @@ class ChaoxingHttpClient internal constructor(
 
         var instance: ChaoxingHttpClient? = null
 
-        private var cloneInstanceState = mutableStateOf<ChaoxingHttpClient?>(null)
+        private var cloneInstanceState =
+            Snapshot.withMutableSnapshot { mutableStateOf<ChaoxingHttpClient?>(null) }
 
         var cloneInstance: ChaoxingHttpClient?
             get() = cloneInstanceState.value
@@ -195,7 +197,8 @@ class ChaoxingHttpClient internal constructor(
             }
         }
 
-        @Deprecated("Use ChaoxingDeviceInfoHelper.randomizedDeviceCode() instead",
+        @Deprecated(
+            "Use ChaoxingDeviceInfoHelper.randomizedDeviceCode() instead",
             ReplaceWith("ChaoxingDeviceInfoHelper.randomizedDeviceCode()")
         )
         fun generateDeviceCode(): String = ChaoxingDeviceInfoHelper.randomizedDeviceCode()

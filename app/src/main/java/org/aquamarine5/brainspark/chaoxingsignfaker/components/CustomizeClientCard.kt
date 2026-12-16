@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -266,7 +267,10 @@ fun CustomizeClientCard(onClose: (() -> Unit)? = null) {
                         onValueChange = { customUserAgent = it },
                         label = { Text("输入自定义 UserAgent") },
                         isError = !ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent),
-                        supportingText = if (!ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent)) {
+                        supportingText = if (!ChaoxingDeviceInfoHelper.isValidUserAgent(
+                                customUserAgent
+                            )
+                        ) {
                             { Text("UserAgent只能包含可打印ASCII字符") }
                         } else null,
                         modifier = Modifier
@@ -307,10 +311,15 @@ fun CustomizeClientCard(onClose: (() -> Unit)? = null) {
             val snackbarHostState = LocalSnackbarHostState.current
             Button(
                 enabled = !isSaving &&
-                        (selectedOption != null || ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent)),
+                        (selectedOption != null || ChaoxingDeviceInfoHelper.isValidUserAgent(
+                            customUserAgent
+                        )),
                 onClick = {
                     if (isSaving) return@Button
-                    if (selectedOption == null && !ChaoxingDeviceInfoHelper.isValidUserAgent(customUserAgent)) {
+                    if (selectedOption == null && !ChaoxingDeviceInfoHelper.isValidUserAgent(
+                            customUserAgent
+                        )
+                    ) {
                         snackbarHostState.displaySnackbar(
                             "UserAgent只能包含可打印ASCII字符",
                             coroutineScope

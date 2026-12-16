@@ -55,8 +55,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
@@ -68,6 +70,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -79,6 +82,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -137,8 +141,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -579,7 +581,7 @@ fun OtherUserScreen(
             Text("通过账号密码的形式添加他人的用户数据")
         }, text = { dialogSnackbarHost ->
             var phoneNumber by remember { mutableStateOf("") }
-            var password by remember { mutableStateOf("") }
+            val passwordState = rememberTextFieldState()
             Column {
                 CommonCardTip(
                     icon = R.drawable.ic_triangle_alert,
@@ -595,14 +597,13 @@ fun OtherUserScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 var isPasswordVisible by remember { mutableStateOf(false) }
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                OutlinedSecureTextField(
+                    state = passwordState,
                     label = { Text("密码") },
-                    visualTransformation = if (isPasswordVisible) {
-                        VisualTransformation.None
+                    textObfuscationMode = if (isPasswordVisible) {
+                        TextObfuscationMode.Visible
                     } else {
-                        PasswordVisualTransformation()
+                        TextObfuscationMode.Hidden
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
@@ -637,15 +638,15 @@ fun OtherUserScreen(
                                         )
                                     ) {
                                         phoneNumber = res1
-                                        password = res2
+                                        passwordState.setTextAndPlaceCursorAtEnd(res2)
                                     } else if (res2 != null && phoneRegex.matches(res2) && pwdRegex.matches(
                                             res1
                                         )
                                     ) {
                                         phoneNumber = res2
-                                        password = res1
+                                        passwordState.setTextAndPlaceCursorAtEnd(res1)
                                     } else {
-                                        password = res1
+                                        passwordState.setTextAndPlaceCursorAtEnd(res1)
                                     }
                                     isPasswordVisible = true
                                 }
@@ -670,7 +671,7 @@ fun OtherUserScreen(
                         runCatching {
                             ChaoxingHttpClient.checkSharedEntity(
                                 phoneNumber,
-                                password,
+                                passwordState.text.toString(),
                                 context
                             )
                         }.onFailure {
@@ -773,7 +774,8 @@ fun OtherUserScreen(
             var delectTagIndexForSecondaryConfirm by remember { mutableStateOf<Int?>(null) }
             var modifiedTagIndexForUserSelector by remember { mutableStateOf<Int?>(null) }
             var newTagColor by remember { mutableStateOf<Color?>(null) }
-            var newTagName by remember { mutableStateOf("") }
+            val newTagNameState = rememberTextFieldState()
+            val newTagName by remember { derivedStateOf { newTagNameState.text.toString() } }
             val newTagUserIndexList = remember { mutableListOf<Int>() }
             var isSelectNewTagUserDialog by remember { mutableStateOf(false) }
             var isSelectNewTagColorDialog by remember { mutableStateOf(false) }
@@ -815,7 +817,7 @@ fun OtherUserScreen(
                                     }
                                 }.build()
                             }
-                            newTagName = ""
+                            newTagNameState.setTextAndPlaceCursorAtEnd("")
                             newTagColor = null
                             newTagUserIndexList.clear()
                         }
@@ -1229,11 +1231,10 @@ fun OtherUserScreen(
                                 )
                             }
                             BasicTextField(
-                                value = newTagName,
-                                onValueChange = { newTagName = it },
+                                state = newTagNameState,
                                 cursorBrush = SolidColor(if (isSystemInDarkTheme()) Color.White else MaterialTheme.colorScheme.primary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions { createTagAction() },
+                                onKeyboardAction = { createTagAction() },
                                 modifier = Modifier
                                     .focusRequester(focusRequester)
                                     .onFocusChanged {
@@ -1254,7 +1255,7 @@ fun OtherUserScreen(
                                     color = LocalContentColor.current,
                                     lineHeight = 16.sp
                                 ),
-                                decorationBox = { innerTextField ->
+                                decorator = { innerTextField ->
                                     Box(
                                         contentAlignment = Alignment.CenterStart
                                     ) {
@@ -1423,7 +1424,7 @@ fun OtherUserScreen(
         }, text = { dialogSnackbarHost ->
             Column {
                 Text("在最近一次的签到过程中检测到用户 ${otherUserSessions[repairSessionIndex!!].name} 的登录状态异常，重新登录后可修复此问题。")
-                var password by remember { mutableStateOf("") }
+                val passwordState = rememberTextFieldState()
                 OutlinedTextField(
                     value = otherUserSessions[repairSessionIndex!!].phoneNumber,
                     onValueChange = { },
@@ -1434,14 +1435,13 @@ fun OtherUserScreen(
                 )
                 var isPasswordVisible by remember { mutableStateOf(false) }
                 var errorMessage by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                OutlinedSecureTextField(
+                    state = passwordState,
                     label = { Text("密码") },
-                    visualTransformation = if (isPasswordVisible) {
-                        VisualTransformation.None
+                    textObfuscationMode = if (isPasswordVisible) {
+                        TextObfuscationMode.Visible
                     } else {
-                        PasswordVisualTransformation()
+                        TextObfuscationMode.Hidden
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
@@ -1461,7 +1461,7 @@ fun OtherUserScreen(
                                         .show()
                                 } else {
                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    password = result.toString()
+                                    passwordState.setTextAndPlaceCursorAtEnd(result.toString())
                                     isPasswordVisible = true
                                 }
                             }) {
@@ -1494,7 +1494,7 @@ fun OtherUserScreen(
                                 ChaoxingOtherUserHelper.repairOtherUserSession(
                                     context,
                                     sessionToRepair,
-                                    password
+                                    passwordState.text.toString()
                                 )
                             }
                         }
@@ -2987,9 +2987,18 @@ fun OtherUserScreen(
                                                                 else if (isDeviceCodeConsistent) "已绑定统一设备码"
                                                                 else "使用固定随机设备码",
                                                                 tint = when {
-                                                                    isDeviceCodeDuplicated -> Color(0xFFFF9800)
-                                                                    isDeviceInformationOutdated -> Color(0xFFC08EAF)
-                                                                    isDeviceCodeConsistent -> Color(0xFF4CAF50)
+                                                                    isDeviceCodeDuplicated -> Color(
+                                                                        0xFFFF9800
+                                                                    )
+
+                                                                    isDeviceInformationOutdated -> Color(
+                                                                        0xFFC08EAF
+                                                                    )
+
+                                                                    isDeviceCodeConsistent -> Color(
+                                                                        0xFF4CAF50
+                                                                    )
+
                                                                     else -> Color(0xFFFF9800)
                                                                 },
                                                                 modifier = Modifier

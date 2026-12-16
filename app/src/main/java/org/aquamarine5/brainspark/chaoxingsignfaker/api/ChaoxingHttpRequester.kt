@@ -10,6 +10,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import okhttp3.Call
@@ -39,7 +40,7 @@ open class ChaoxingHttpRequester internal constructor(
     val userAgent: String
         get() = chaoxingClientInfo.resolveUserAgent(sessionUniqueId, sessionDeviceModel)
 
-    var configuredFid by mutableIntStateOf(initialConfiguredFid)
+    var configuredFid by Snapshot.withMutableSnapshot { mutableIntStateOf(initialConfiguredFid) }
         protected set
 
     var storageCloudToken: String? = null
@@ -250,18 +251,18 @@ open class ChaoxingHttpRequester internal constructor(
                         }
                     )
                 }.retryOnConnectionFailure(true).build().apply {
-                cookieJar.saveFromResponse(
-                    HttpUrl.Builder().scheme("https").host("chaoxing.com")
-                        .encodedPath("/fanyalogin").build(),
-                    session.cookiesList.map {
-                        Cookie.Builder()
-                            .value(it.value)
-                            .name(it.name)
-                            .domain(it.host)
-                            .build()
-                    }
-                )
-            }
+                    cookieJar.saveFromResponse(
+                        HttpUrl.Builder().scheme("https").host("chaoxing.com")
+                            .encodedPath("/fanyalogin").build(),
+                        session.cookiesList.map {
+                            Cookie.Builder()
+                                .value(it.value)
+                                .name(it.name)
+                                .domain(it.host)
+                                .build()
+                        }
+                    )
+                }
             val (resolvedPuid, resolvedFid) = resolveOtherUserIdentity(
                 okHttpClient,
                 session,
@@ -311,18 +312,18 @@ open class ChaoxingHttpRequester internal constructor(
                         }
                     )
                 }.retryOnConnectionFailure(true).build().apply {
-                cookieJar.saveFromResponse(
-                    HttpUrl.Builder().scheme("https").host("chaoxing.com")
-                        .encodedPath("/fanyalogin").build(),
-                    session.cookiesList.map { cookie ->
-                        Cookie.Builder()
-                            .name(cookie.name)
-                            .value(cookie.value)
-                            .domain(cookie.host)
-                            .build()
-                    }
-                )
-            }
+                    cookieJar.saveFromResponse(
+                        HttpUrl.Builder().scheme("https").host("chaoxing.com")
+                            .encodedPath("/fanyalogin").build(),
+                        session.cookiesList.map { cookie ->
+                            Cookie.Builder()
+                                .name(cookie.name)
+                                .value(cookie.value)
+                                .domain(cookie.host)
+                                .build()
+                        }
+                    )
+                }
             val (resolvedPuid, resolvedFid) = resolveLoginIdentity(okHttpClient, session, context)
             return ChaoxingHttpRequester(
                 okHttpClient,

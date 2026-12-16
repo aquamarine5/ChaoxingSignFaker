@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +70,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -281,7 +287,8 @@ fun PasswordSignScreen(
                     }
                 } else if (c == ChaoxingSignActivityStatus.READY_TO_SIGN) {
                     val isSigning = remember { mutableStateOf(false) }
-                    var text by remember { mutableStateOf("") }
+                    val textState = rememberTextFieldState()
+                    val text by remember { derivedStateOf { textState.text.toString() } }
                     var locationData by remember { mutableStateOf<ChaoxingLocationSignEntity?>(null) }
                     val isBypassSign = remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
@@ -479,7 +486,7 @@ fun PasswordSignScreen(
                                         delay(1.seconds)
                                         if (isCheckingStatus == false) {
                                             isCheckingStatus = null
-                                            text = ""
+                                            textState.setTextAndPlaceCursorAtEnd("")
                                         }
                                     }
                                     Column {
@@ -511,8 +518,9 @@ fun PasswordSignScreen(
                                                             checked = isBypassSign.value,
                                                             onCheckedChange = {
                                                                 isBypassSign.value = it
-                                                                text = ""
-                                                                isCheckingSuccess = if (it) true else null
+                                                                textState.setTextAndPlaceCursorAtEnd("")
+                                                                isCheckingSuccess =
+                                                                    if (it) true else null
                                                             }
                                                         )
                                                     }
@@ -534,160 +542,163 @@ fun PasswordSignScreen(
                                                 verticalArrangement = Arrangement.Center,
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                            Text(
-                                                "请输入数字签到码：",
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(0.dp, 6.dp)
-                                            )
-                                            BasicTextField(
-                                                value = text,
-                                                singleLine = true,
-                                                onValueChange = { newText ->
-                                                    if (newText.length <= numberCount && newText.all { it.isDigit() }) {
-                                                        text = newText
-                                                        if (newText.length == numberCount) {
-                                                            coroutineScope.launch {
-                                                                runCatching {
-                                                                    signer.checkSignCode(text)
-                                                                        .let {
-                                                                            isCheckingSuccess = it
-                                                                            if (it) {
-                                                                                isCheckingStatus =
-                                                                                    true
-                                                                                hapticFeedback.performHapticFeedback(
-                                                                                    HapticFeedbackType.Confirm
-                                                                                )
-                                                                                focusManager.clearFocus()
-                                                                            } else {
-                                                                                isCheckingStatus =
-                                                                                    false
-                                                                                hapticFeedback.performHapticFeedback(
-                                                                                    HapticFeedbackType.Reject
-                                                                                )
-                                                                            }
-                                                                        }
-                                                                }.onFailure {
-                                                                    isCheckingStatus = false
-                                                                    it.snackbarReport(
-                                                                        snackbarHost,
-                                                                        coroutineScope,
-                                                                        "签到码校验失败",
-                                                                        hapticFeedback
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Number
-                                                ),
-                                                modifier = Modifier
-                                                    .align(Alignment.CenterHorizontally)
-                                                    .fillMaxWidth()
-                                                    .focusRequester(focusRequester)
-                                                    .onFocusChanged {
-                                                        if (it.isFocused)
-                                                            keyboardController?.show()
-                                                    }
-                                                    .wrapContentHeight(),
-                                                readOnly = isCheckingSuccess == true,
-                                                decorationBox = {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .background(Color.Transparent),
-                                                        horizontalArrangement = Arrangement.SpaceAround
-                                                    ) {
-                                                        for (i in 0 until numberCount) {
-                                                            key(i) {
-                                                                val codeState by remember(
-                                                                    isCheckingStatus,
-                                                                    i,
-                                                                    text
-                                                                ) {
-                                                                    mutableStateOf(
-                                                                        when {
-                                                                            isCheckingStatus == true -> PasswordCodeStatus.CORRECT
-                                                                            isCheckingStatus == false -> PasswordCodeStatus.INCORRECT
-                                                                            i < text.length -> PasswordCodeStatus.ENTERED
-                                                                            i == text.length -> PasswordCodeStatus.INPUTTING
-                                                                            else -> PasswordCodeStatus.PENDING
-                                                                        }
-                                                                    )
-                                                                }
-                                                                val animatedContainerColor by animateColorAsState(
-                                                                    when (codeState) {
-                                                                        PasswordCodeStatus.ENTERED -> Color(
-                                                                            0xFF2196F3
+                                                Text(
+                                                    "请输入数字签到码：",
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(0.dp, 6.dp)
+                                                )
+                                                LaunchedEffect(text) {
+                                                    if (text.length == numberCount) {
+                                                        runCatching {
+                                                            signer.checkSignCode(text)
+                                                                .let {
+                                                                    isCheckingSuccess =
+                                                                        it
+                                                                    if (it) {
+                                                                        isCheckingStatus =
+                                                                            true
+                                                                        hapticFeedback.performHapticFeedback(
+                                                                            HapticFeedbackType.Confirm
                                                                         )
-
-                                                                        PasswordCodeStatus.CORRECT -> Color(
-                                                                            0xFF43B244
-                                                                        )
-
-                                                                        PasswordCodeStatus.INCORRECT -> Color(
-                                                                            0xFFF43E06
-                                                                        )
-
-                                                                        PasswordCodeStatus.INPUTTING -> Color.White
-                                                                        PasswordCodeStatus.PENDING -> Color(
-                                                                            0xFF9E9E9E
+                                                                        focusManager.clearFocus()
+                                                                    } else {
+                                                                        isCheckingStatus =
+                                                                            false
+                                                                        hapticFeedback.performHapticFeedback(
+                                                                            HapticFeedbackType.Reject
                                                                         )
                                                                     }
-                                                                )
-                                                                val animatedElevation by remember(
-                                                                    codeState
-                                                                ) {
-                                                                    mutableStateOf(
-                                                                        when (codeState) {
-                                                                            PasswordCodeStatus.INPUTTING -> 15.dp
-                                                                            PasswordCodeStatus.PENDING -> 0.dp
-                                                                            else -> 7.dp
-                                                                        }
-                                                                    )
                                                                 }
-                                                                val animatedTextColor by animateColorAsState(
-                                                                    when (codeState) {
-                                                                        PasswordCodeStatus.ENTERED, PasswordCodeStatus.CORRECT, PasswordCodeStatus.INCORRECT -> Color.White
-                                                                        else -> Color.Gray
-                                                                    }
-                                                                )
-                                                                val cardElevation =
-                                                                    CardDefaults.cardElevation(
-                                                                        defaultElevation = animatedElevation
-                                                                    )
-                                                                val cardColors =
-                                                                    CardDefaults.cardColors(
-                                                                        containerColor = animatedContainerColor
-                                                                    )
-                                                                Card(
-                                                                    modifier = Modifier.size((276 / numberCount).dp),
-                                                                    colors = cardColors,
-                                                                    elevation = cardElevation
-                                                                ) {
-                                                                    Box(
-                                                                        modifier = Modifier.fillMaxSize(),
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        if (codeState != PasswordCodeStatus.PENDING) {
-                                                                            Text(
-                                                                                text.getOrElse(i) { '_' }
-                                                                                    .toString(),
-                                                                                style = TextStyle(
-                                                                                    fontSize = (144 / numberCount).sp,
-                                                                                    color = animatedTextColor,
-                                                                                    textAlign = TextAlign.Center
-                                                                                )
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
+                                                        }.onFailure { throwable ->
+                                                            if (throwable is CancellationException) throw throwable
+                                                            isCheckingStatus = false
+                                                            throwable.snackbarReport(
+                                                                snackbarHost,
+                                                                coroutineScope,
+                                                                "签到码校验失败",
+                                                                hapticFeedback
+                                                            )
                                                         }
                                                     }
                                                 }
-                                            )
+                                                BasicTextField(
+                                                    state = textState,
+                                                    lineLimits = TextFieldLineLimits.SingleLine,
+                                                    inputTransformation = InputTransformation {
+                                                        val newText = asCharSequence()
+                                                        if (newText.length > numberCount || newText.any { !it.isDigit() }) {
+                                                            replace(0, length, originalText)
+                                                        }
+                                                    },
+                                                    keyboardOptions = KeyboardOptions(
+                                                        keyboardType = KeyboardType.Number
+                                                    ),
+                                                    modifier = Modifier
+                                                        .align(Alignment.CenterHorizontally)
+                                                        .fillMaxWidth()
+                                                        .focusRequester(focusRequester)
+                                                        .onFocusChanged {
+                                                            if (it.isFocused)
+                                                                keyboardController?.show()
+                                                        }
+                                                        .wrapContentHeight(),
+                                                    readOnly = isCheckingSuccess == true,
+                                                    decorator = {
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .background(Color.Transparent),
+                                                            horizontalArrangement = Arrangement.SpaceAround
+                                                        ) {
+                                                            for (i in 0 until numberCount) {
+                                                                key(i) {
+                                                                    val codeState by remember(
+                                                                        isCheckingStatus,
+                                                                        i,
+                                                                        text
+                                                                    ) {
+                                                                        mutableStateOf(
+                                                                            when {
+                                                                                isCheckingStatus == true -> PasswordCodeStatus.CORRECT
+                                                                                isCheckingStatus == false -> PasswordCodeStatus.INCORRECT
+                                                                                i < text.length -> PasswordCodeStatus.ENTERED
+                                                                                i == text.length -> PasswordCodeStatus.INPUTTING
+                                                                                else -> PasswordCodeStatus.PENDING
+                                                                            }
+                                                                        )
+                                                                    }
+                                                                    val animatedContainerColor by animateColorAsState(
+                                                                        when (codeState) {
+                                                                            PasswordCodeStatus.ENTERED -> Color(
+                                                                                0xFF2196F3
+                                                                            )
+
+                                                                            PasswordCodeStatus.CORRECT -> Color(
+                                                                                0xFF43B244
+                                                                            )
+
+                                                                            PasswordCodeStatus.INCORRECT -> Color(
+                                                                                0xFFF43E06
+                                                                            )
+
+                                                                            PasswordCodeStatus.INPUTTING -> Color.White
+                                                                            PasswordCodeStatus.PENDING -> Color(
+                                                                                0xFF9E9E9E
+                                                                            )
+                                                                        }
+                                                                    )
+                                                                    val animatedElevation by remember(
+                                                                        codeState
+                                                                    ) {
+                                                                        mutableStateOf(
+                                                                            when (codeState) {
+                                                                                PasswordCodeStatus.INPUTTING -> 15.dp
+                                                                                PasswordCodeStatus.PENDING -> 0.dp
+                                                                                else -> 7.dp
+                                                                            }
+                                                                        )
+                                                                    }
+                                                                    val animatedTextColor by animateColorAsState(
+                                                                        when (codeState) {
+                                                                            PasswordCodeStatus.ENTERED, PasswordCodeStatus.CORRECT, PasswordCodeStatus.INCORRECT -> Color.White
+                                                                            else -> Color.Gray
+                                                                        }
+                                                                    )
+                                                                    val cardElevation =
+                                                                        CardDefaults.cardElevation(
+                                                                            defaultElevation = animatedElevation
+                                                                        )
+                                                                    val cardColors =
+                                                                        CardDefaults.cardColors(
+                                                                            containerColor = animatedContainerColor
+                                                                        )
+                                                                    Card(
+                                                                        modifier = Modifier.size((276 / numberCount).dp),
+                                                                        colors = cardColors,
+                                                                        elevation = cardElevation
+                                                                    ) {
+                                                                        Box(
+                                                                            modifier = Modifier.fillMaxSize(),
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            if (codeState != PasswordCodeStatus.PENDING) {
+                                                                                Text(
+                                                                                    text.getOrElse(i) { '_' }
+                                                                                        .toString(),
+                                                                                    style = TextStyle(
+                                                                                        fontSize = (144 / numberCount).sp,
+                                                                                        color = animatedTextColor,
+                                                                                        textAlign = TextAlign.Center
+                                                                                    )
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                )
                                             }
                                         }
                                     }

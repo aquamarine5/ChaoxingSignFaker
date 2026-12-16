@@ -21,13 +21,15 @@ import androidx.compose.runtime.snapshots.SnapshotStateSet
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingOtherUserSession
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
 
 @Stable
 class FaceRecognitionData {
     val imageIconList: FaceRecognitionImageIconState = mutableStateOf(emptyList())
-    val capturedBitmaps: SnapshotStateMap<String, Bitmap> = mutableStateMapOf()
+    val capturedBitmaps: SnapshotStateMap<String, Pair<Bitmap, Bitmap>> = mutableStateMapOf()
     val newImagePhones: SnapshotStateSet<String> = mutableStateSetOf()
-    val faceImageObjectIds: SnapshotStateMap<String, String> = mutableStateMapOf()
+    val faceImageObjectIds: SnapshotStateMap<String, ChaoxingUploadedFaceInformation> =
+        mutableStateMapOf()
     val storedFaceImageObjectIds: SnapshotStateMap<String, String> = mutableStateMapOf()
     val failedPhoneNumbers: SnapshotStateList<String> = mutableStateListOf()
     val signUsedFaceBitmaps: SnapshotStateMap<String, Bitmap> = mutableStateMapOf()
@@ -64,7 +66,7 @@ class FaceRecognitionData {
         otherUserSessionList: List<ChaoxingOtherUserSession?>
     ) {
         failedImageInfos[phoneNumber] =
-            (faceImageObjectIds[phoneNumber]
+            (faceImageObjectIds[phoneNumber]?.objectId
                 ?: storedFaceImageObjectIds[phoneNumber]) to signUsedFaceBitmaps[phoneNumber]
         faceImageObjectIds.remove(phoneNumber)
         failedPhoneNumbers.add(phoneNumber)

@@ -8,7 +8,11 @@
 ![GitHub License](https://img.shields.io/github/license/aquamarine5/ChaoxingSignFaker)
 [![Download count](https://img.shields.io/github/downloads/aquamarine5/ChaoxingSignFaker/total)]()
 
+<div align="center">
+
 <a href="https://trendshift.io/repositories/132022?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-132022" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/132022" alt="aquamarine5%2FChaoxingSignFaker | Trendshift" width="250" height="55"/></a>
+
+</div>
 
 > [!CAUTION]
 > ChaoxingSignFaker（随地大小签）是一个开源应用，使用AGPLv3.0许可证发布。开源代码本源为让源代码对所有人开发，保持代码的开放性并欢迎任何人参与到项目的开发中来，但**不欢迎**任何形式的修改代码、名称等进行二次分发、换皮和商业化等行为。

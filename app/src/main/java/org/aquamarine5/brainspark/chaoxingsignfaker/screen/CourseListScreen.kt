@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -78,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -108,6 +111,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.components.NetworkExceptionC
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NewFeatureTipsCard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.QRCodeScanComponent
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.SnackbarAlertDialog
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.SponsorAlertDialog
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingCourseClass
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingCourseEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingGroupSignActivityEntity
@@ -185,6 +189,90 @@ fun CourseListScreen(
     }
     val isCaptchaAutoResolveLearntTooltip = rememberSaveable { mutableStateOf(false) }
     var isQRCodeScanning by remember { mutableStateOf(false) }
+    var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
+    var isShowIsFreeSoftwareDialog by remember { mutableStateOf(false) }
+    var isShowSponsorDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        context.chaoxingDataStore.data.first().preferences.let {
+            isChaoxingAppUiStyle = it.isChaoxingAppUiStyle
+            isShowIsFreeSoftwareDialog = !it.alreadyShowIsFreeSoftwareDialog
+        }
+    }
+    fun markIsFreeSoftwareDialogShown() {
+        coroutineScope.launch(Dispatchers.IO) {
+            runCatching {
+                context.chaoxingDataStore.updateData {
+                    it.toBuilder().setPreferences(
+                        it.preferences.toBuilder()
+                            .setAlreadyShowIsFreeSoftwareDialog(true)
+                            .build()
+                    ).build()
+                }
+            }.onFailure { throwable ->
+                if (throwable is CancellationException) throw throwable
+                throwable.sentryReport()
+            }
+        }
+    }
+    if (isShowIsFreeSoftwareDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                markIsFreeSoftwareDialogShown()
+                isShowIsFreeSoftwareDialog = false
+            },
+            icon = {
+                Icon(
+                    painterResource(R.drawable.ic_lightbulb),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(40.dp)
+                )
+            },
+            title = {
+                Text("随地大小签是免费软件")
+            },
+            text = {
+                Text(buildAnnotatedString {
+                    append("随地大小签是一个免费软件，获取和使用此软件不会收取任何费用，仅支持对作者进行赞赏，且不会在任何平台进行推广或索要钱财，并在Github上以AGPL-3.0协议进行开源，您可以点击")
+                    withLink(LinkAnnotation.Url("https://github.com/aquamarine5/ChaoxingSignFaker")) {
+                        withStyle(
+                            SpanStyle(
+                                color = MaterialTheme.colorScheme.primary,
+                                textDecoration = TextDecoration.Underline
+                            )
+                        ) {
+                            append("https://github.com/aquamarine5/ChaoxingSignFaker")
+                        }
+                    }
+                    append("跳转。")
+                })
+            },
+            confirmButton = {
+                Button(onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    markIsFreeSoftwareDialogShown()
+                    isShowIsFreeSoftwareDialog = false
+                    isShowSponsorDialog = true
+                }) {
+                    Text("去赞赏一笔")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    markIsFreeSoftwareDialogShown()
+                    isShowIsFreeSoftwareDialog = false
+                }) {
+                    Text("知道了")
+                }
+            }
+        )
+    }
+    if (isShowSponsorDialog) {
+        SponsorAlertDialog {
+            isShowSponsorDialog = false
+        }
+    }
     val isQRCodeScanPause = remember { mutableStateOf(false) }
     val isQRCodeResolving = remember { mutableStateOf(false) }
     val closeQRCodeScanner = {
@@ -280,7 +368,11 @@ fun CourseListScreen(
                             )
                             activitiesData.addAll(fetchedCourses.filter {
                                 preferredClassIds.contains(it.classId)
-                            }.map { it.apply { isPreferred.value = true } } + fetchedCourses.filter {
+                            }.map {
+                                it.apply {
+                                    isPreferred.value = true
+                                }
+                            } + fetchedCourses.filter {
                                 !preferredClassIds.contains(it.classId)
                             })
                             launch {
@@ -659,7 +751,8 @@ fun CourseListScreen(
                                                         autoSize = TextAutoSize.StepBased(
                                                             minFontSize = 10.sp,
                                                             maxFontSize = 14.sp
-                                                        )
+                                                        ),
+                                                        lineHeight = 15.sp
                                                     )
                                                 }
                                             }
@@ -691,7 +784,8 @@ fun CourseListScreen(
                                                         autoSize = TextAutoSize.StepBased(
                                                             minFontSize = 10.sp,
                                                             maxFontSize = 14.sp
-                                                        )
+                                                        ),
+                                                        lineHeight = 15.sp
                                                     )
                                                 }
                                             }
@@ -1025,6 +1119,7 @@ fun CourseListScreen(
             QRCodeScanComponent(
                 isPause = isQRCodeScanPause,
                 isLoading = isQRCodeResolving,
+                isChaoxingAppUiStyle = isChaoxingAppUiStyle,
                 onClose = closeQRCodeScanner,
                 onScanResult = { barcode ->
                     if (isQRCodeScanPause.value) return@QRCodeScanComponent

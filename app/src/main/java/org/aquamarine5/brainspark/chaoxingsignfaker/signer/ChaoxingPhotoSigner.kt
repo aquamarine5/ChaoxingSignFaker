@@ -94,18 +94,14 @@ class ChaoxingPhotoSigner(
                     return@use it.checkSignResult()
                 }
             }
-            client.newCall(
-                Request.Builder().url(
-                    URL_SIGN_NO_PARAMETER.newBuilder()
-                        .addPhotoSignParameter(null, captchaValidate)
-                        .build()
-                ).header(
-                    "Referer", getOriginPreSignUrl().toString()
-                ).postSignForm().build()
-            ).execute().use {
-                it.checkResponseThrowException()
-                return@use it.checkSignResult()
-            }
+            val request = Request.Builder().url(
+                URL_SIGN_NO_PARAMETER.newBuilder()
+                    .addPhotoSignParameter(null, captchaValidate)
+                    .build()
+            ).header(
+                "Referer", getOriginPreSignUrl().toString()
+            ).postSignForm().build()
+            executeSignRequest(request, captchaValidate, null, null)
         }
 
     suspend fun signByImage(
@@ -129,18 +125,14 @@ class ChaoxingPhotoSigner(
                     return@use it.checkSignResult()
                 }
             }
-            client.newCall(
-                Request.Builder().url(
-                    URL_SIGN_NO_PARAMETER.newBuilder()
-                        .addPhotoSignParameter(objectId, captchaValidate)
-                        .build()
-                ).header(
-                    "Referer", getOriginPreSignUrl().toString()
-                ).postSignForm().build()
-            ).execute().use {
-                it.checkResponseThrowException()
-                return@use it.checkSignResult()
-            }
+            val request = Request.Builder().url(
+                URL_SIGN_NO_PARAMETER.newBuilder()
+                    .addPhotoSignParameter(objectId, captchaValidate)
+                    .build()
+            ).header(
+                "Referer", getOriginPreSignUrl().toString()
+            ).postSignForm().build()
+            executeSignRequest(request, captchaValidate, null, null)
         }
 
     @Deprecated("Use signByClick instead", ReplaceWith("signByClick(captchaValidate)"))

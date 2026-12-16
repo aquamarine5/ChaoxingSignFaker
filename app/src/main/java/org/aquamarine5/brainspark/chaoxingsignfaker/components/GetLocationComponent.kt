@@ -22,10 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -39,6 +36,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -63,6 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.baidu.location.BDAbstractLocationListener
 import com.baidu.location.BDLocation
 import com.baidu.location.LocationClient
@@ -556,6 +557,26 @@ fun GetLocationComponent(
                     }
                 })
             }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(baiduMap, lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> baiduMap.onResume()
+                        Lifecycle.Event.ON_PAUSE -> baiduMap.onPause()
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                    runCatching {
+                        baiduMap.map.isMyLocationEnabled = false
+                        baiduMap.onDestroy()
+                    }
+                    locationClient.stop()
+                    geoCoder.destroy()
+                }
+            }
             LaunchedEffect(Unit) {
                 context.chaoxingDataStore.data.first().let { data ->
                     favoriteLocations.addAll(data.locationsList)
@@ -808,17 +829,7 @@ fun GetLocationComponent(
                 AndroidView(
                     factory = { _ ->
                         baiduMap
-                    }, modifier = Modifier.zIndex(0f), onRelease = {
-                        runCatching {
-                            it.onDestroy()
-                            it.map.isMyLocationEnabled = false
-                        }
-                        it.removeAllViews()
-                        locationClient.stop()
-                        geoCoder.destroy()
-                    }, onReset = {
-                        it.onResume()
-                    }
+                    }, modifier = Modifier.zIndex(0f)
                 )
             }
         } else {

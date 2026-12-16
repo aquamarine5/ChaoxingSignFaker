@@ -26,7 +26,6 @@
     <uses-permission android:name="org.aquamarine5.brainspark.chaoxingsignfaker.permission.QUERY_CHAOXING_INFORMATION" />
 
     <queries>
-        <package android:name="com.netease.cloudmusic" />
         <package android:name="com.chaoxing.mobile" />
         <package android:name="com.chaoxing.mobile.xuezaixidian" />
     </queries>
@@ -35,7 +34,7 @@
         android:allowBackup="true"
         android:appCategory="productivity"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:enableOnBackInvokedCallback="true"
+        android:enableOnBackInvokedCallback="false"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
