@@ -16,5 +16,7 @@ data class ChaoxingUploadedImage(
     val width: Int = 0,
     val height: Int = 0,
     val type: String? = null,
-    val size: Long = 0L
+    val size: Long = 0L,
+    val resid: String? = null,
+    val thumbnail: String? = null
 )

@@ -28,11 +28,19 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner.C
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner.Companion.URL_CLOUD_UPLOAD
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.decodePhotoBitmap
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.TreeMap
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 object ChaoxingCloudDriveHelper {
+    @Deprecated("Use uploadImageV2 instead")
     val URL_CLOUD_TOKEN = "https://pan-yz.chaoxing.com/api/token/uservalid".toHttpUrl()
+    val URL_CLOUD_UPLOAD_V2 = "https://pan-yz.chaoxing.com/upload/v2".toHttpUrl()
+    private const val UPLOAD_V2_APP_ID = "B44F2B1D-03D0-47FF-A458-B734A9BF1FD2"
+    private const val UPLOAD_V2_SECRET = "E39AB4163EC677E5BF3F80199945B1B4"
 
     @Composable
     fun GetPhotoFromMediaStore(onResult: (Uri?) -> Unit) {
@@ -47,6 +55,8 @@ object ChaoxingCloudDriveHelper {
         }
     }
 
+    @Suppress("Deprecation")
+    @Deprecated("Use uploadImageV2 instead")
     suspend fun getCloudToken(client: ChaoxingHttpRequester): String = withContext(Dispatchers.IO) {
         client.storageCloudToken?.let { return@withContext it }
         client.newCall(Request.Builder().url(URL_CLOUD_TOKEN).build()).execute().use {
@@ -57,6 +67,7 @@ object ChaoxingCloudDriveHelper {
         }
     }
 
+    @Deprecated("Use uploadImageV2 instead")
     private fun uriToFile(context: Context, uri: Uri): RequestBody {
         val bitmap = runCatching {
             context.contentResolver.decodePhotoBitmap(uri)
@@ -68,9 +79,13 @@ object ChaoxingCloudDriveHelper {
         }
     }
 
+    @Suppress("Deprecation")
+    @Deprecated("Use uploadImageV2 instead", ReplaceWith("uploadImageV2(client, image).objectId"))
     suspend fun uploadImage(client: ChaoxingHttpRequester, image: Bitmap): String =
         uploadImageWithMetadata(client, image).objectId
 
+    @Suppress("Deprecation")
+    @Deprecated("Use uploadImageV2 instead", ReplaceWith("uploadImageV2(client, image)"))
     suspend fun uploadImageWithMetadata(
         client: ChaoxingHttpRequester,
         image: Bitmap
@@ -107,6 +122,84 @@ object ChaoxingCloudDriveHelper {
             }
         }
 
+    suspend fun uploadImageV2(
+        client: ChaoxingHttpRequester,
+        image: Bitmap,
+        fileName: String? = null,
+        params: Map<String, String> = mapOf("srcAsHd" to "1")
+    ): ChaoxingUploadedImage =
+        withContext(Dispatchers.IO) {
+            val resolvedFileName =
+                fileName?.takeIf { it.isNotBlank() } ?: "${UUID.randomUUID()}.jpg"
+            ByteArrayOutputStream().use { out ->
+                image.compress(Bitmap.CompressFormat.JPEG, 100, out)
+                val bytes = out.toByteArray()
+                val timestamp = System.currentTimeMillis().toString()
+                val nonce = java.util.Random().nextInt().toString()
+                val signedParams = TreeMap<String, String>().apply {
+                    putAll(params)
+                    put("puid", client.puid.toString())
+                    put("timestamp", timestamp)
+                    put("appid", UPLOAD_V2_APP_ID)
+                    put("nonce", nonce)
+                }
+                val signature = MessageDigest.getInstance("MD5")
+                    .digest(
+                        (signedParams.entries.joinToString("") { "${it.key}#${it.value}#" } +
+                                UPLOAD_V2_SECRET).toByteArray(Charsets.UTF_8)
+                    )
+                    .joinToString("") { "%02x".format(it) }
+                    .uppercase()
+                val url = URL_CLOUD_UPLOAD_V2.newBuilder().apply {
+                    params.forEach { (key, value) -> addQueryParameter(key, value) }
+                    addQueryParameter("timestamp", timestamp)
+                    addQueryParameter("appid", UPLOAD_V2_APP_ID)
+                    addQueryParameter("nonce", nonce)
+                    addQueryParameter("signature", signature)
+                }.build()
+                val uploadClient = client.okHttpClient.newBuilder().apply {
+                    readTimeout(Int.MAX_VALUE.toLong(), TimeUnit.MILLISECONDS)
+                    writeTimeout(Int.MAX_VALUE.toLong(), TimeUnit.MILLISECONDS)
+                    if (ChaoxingSignRoute !in interceptors()) addInterceptor(ChaoxingSignRoute)
+                }.build()
+                uploadClient.newCall(
+                    Request.Builder().url(url).post(
+                        MultipartBody.Builder().setType(MultipartBody.FORM)
+                            .addFormDataPart(
+                                "file",
+                                resolvedFileName,
+                                bytes.toRequestBody("image/jpeg".toMediaType())
+                            )
+                            .addFormDataPart("puid", client.puid.toString())
+                            .build()
+                    ).build()
+                ).execute().use {
+                    it.checkResponseThrowException()
+                    val root = JSONObject.parseObject(it.body.string())
+                    requirePredictable(root.getBoolean("result") != false) {
+                        "上传失败: ${root.getString("msg") ?: ""}"
+                    }
+                    val dataObject = root.getJSONObject("data") ?: root
+                    val objectId = dataObject.getString("objectId")
+                    requirePredictable(!objectId.isNullOrBlank()) { "上传响应缺少 objectId" }
+                    ChaoxingUploadedImage(
+                        objectId = objectId,
+                        originalImage = image,
+                        stylizedImage = image,
+                        name = resolvedFileName,
+                        width = image.width,
+                        height = image.height,
+                        type = "jpg",
+                        size = bytes.size.toLong(),
+                        resid = dataObject.getString("resid"),
+                        thumbnail = dataObject.getString("thumbnail")
+                    )
+                }
+            }
+        }
+
+    @Suppress("Deprecation")
+    @Deprecated("Use uploadImageV2 instead")
     suspend fun uploadImage(
         client: ChaoxingHttpRequester,
         context: Context,
