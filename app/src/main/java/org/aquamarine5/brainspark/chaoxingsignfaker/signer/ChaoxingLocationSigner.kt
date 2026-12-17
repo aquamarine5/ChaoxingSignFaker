@@ -97,9 +97,8 @@ class ChaoxingLocationSigner(
                         .addQueryParameter("ifTiJiao", "1")
                         .addValidateQueryParameter(captchaValidate)
                         .addQueryParameter("deviceCode", client.deviceCode)
-                        .addQueryParameter("vpProbability", "-1")
+                        .addQueryParameter("vpProbability", "")
                         .addQueryParameter("vpStrategy", "")
-                        .addEnc2Parameter(signEnc2)
                         .addLocationResultParameter(requestLocation, context)
                         .addFaceRecognitionParameter(
                             faceInformation,

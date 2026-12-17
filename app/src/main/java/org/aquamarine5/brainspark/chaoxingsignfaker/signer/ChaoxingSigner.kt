@@ -50,7 +50,6 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.randomizeStylizeImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
-import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
@@ -70,8 +69,10 @@ abstract class ChaoxingSigner(
             "https://data-xxt.aichaoxing.com/newsign/preSign".toHttpUrl()
         val URL_SIGN_INFO =
             "https://mobilelearn.chaoxing.com/v2/apis/active/getPPTActiveInfo".toHttpUrl()
+        @Deprecated("analysis is no longer used in the preSign page")
         val URL_ANALYSIS =
             "https://mobilelearn.chaoxing.com/pptSign/analysis?vs=1&DB_STRATEGY=RANDOM".toHttpUrl()
+        @Deprecated("analysis is no longer used in the preSign page")
         val URL_AFTER_ANALYSIS2 =
             "https://mobilelearn.chaoxing.com/pptSign/analysis2?DB_STRATEGY=RANDOM".toHttpUrl()
         val URL_PRESIGN_OLD =
@@ -86,8 +87,9 @@ abstract class ChaoxingSigner(
             "https://captcha.chaoxing.com/captcha/get/verification/image".toHttpUrl()
         val URL_SIGN_DETAIL =
             "https://mobilelearn.chaoxing.com/newsign/signDetail".toHttpUrl()
+        @Deprecated("Use URL_SIGN_NO_PARAMETER instead")
         val URL_SIGN =
-            "https://mobilelearn.chaoxing.com/pptSign/stuSignajax?&clientip=&appType=15&ifTiJiao=1&vpProbability=-1&vpStrategy=".toHttpUrl()
+            "https://mobilelearn.chaoxing.com/pptSign/stuSignajax?&clientip=&appType=15&ifTiJiao=1&vpProbability=&vpStrategy=".toHttpUrl()
         val URL_SIGN_NO_PARAMETER =
             "https://mobilelearn.chaoxing.com/pptSign/stuSignajax".toHttpUrl()
         private val SIGNED_STATUSES = setOf(1, 2, 3, 9)
@@ -161,12 +163,11 @@ abstract class ChaoxingSigner(
         val bodyBuilder = FormBody.Builder()
         for (index in 0 until originalBody.size) {
             val name = originalBody.name(index)
-            if (name != "validate" && name != "enc2") {
+            if (name != "validate") {
                 bodyBuilder.add(name, originalBody.value(index))
             }
         }
         bodyBuilder.add("validate", captchaValidate)
-        signEnc2?.let { bodyBuilder.add("enc2", it) }
         return resendWithForm(request, bodyBuilder.build(), position)
     }
 
@@ -184,7 +185,8 @@ abstract class ChaoxingSigner(
             if (sourceImage !== faceInformation.originalImage && !sourceImage.isRecycled) {
                 sourceImage.recycle()
             }
-            val newObjectId = ChaoxingCloudDriveHelper.uploadImage(client, restylizedImage)
+            val newObjectId =
+                ChaoxingCloudDriveHelper.uploadImageV2(client, restylizedImage).objectId
             restylizedImage.recycle()
             val (newFaceEnc, newFaceCode) = getFaceEncAndCode(newObjectId, context)
             val bodyBuilder = FormBody.Builder()
@@ -296,6 +298,7 @@ abstract class ChaoxingSigner(
         .addQueryParameter("appType", "15")
         .addQueryParameter("uid", client.puid.toString())
         .addQueryParameter("isTeacherViewOpen", "0")
+        .addQueryParameter("ut", "s")
         .build()
 
     protected fun buildOldSignUrlBuilder(): HttpUrl.Builder = URL_SIGN_OLD.newBuilder()
@@ -306,9 +309,6 @@ abstract class ChaoxingSigner(
             if (courseId > 0L) addQueryParameter("courseId", courseId.toString())
             if (classId > 0) addQueryParameter("classId", classId.toString())
         }
-
-    var signEnc2: String? = null
-        protected set
 
     private var cachedSigningClient: ChaoxingHttpClient? = client as? ChaoxingHttpClient
 
@@ -327,6 +327,7 @@ abstract class ChaoxingSigner(
     class PredictedAlreadySignedException(throwable: Throwable? = null) :
         ChaoxingParseDataException("重复签到", throwable)
 
+    @Deprecated("Use getCaptchaImageV2 instead")
     class CaptchaTimeoutException(throwable: Throwable? = null) :
         ChaoxingParseDataException("获取验证码信息超时", throwable)
 
@@ -419,7 +420,6 @@ abstract class ChaoxingSigner(
 
     open suspend fun preSign(context: Context): ChaoxingSignActivityStatus =
         withContext(Dispatchers.IO) {
-            signEnc2 = null
             val response = requestPreSign()
             if (response.code == HTTP_CODE_FORBIDDEN) {
                 response.close()
@@ -488,6 +488,7 @@ abstract class ChaoxingSigner(
     }
 
     @Deprecated("analysis and analysis2 are no longer used in the preSign page.")
+    @Suppress("DEPRECATION")
     open suspend fun postAfterAnalysis(code: String) = withContext(Dispatchers.IO) {
         client.newCall(
             Request.Builder().get().url(
@@ -501,8 +502,8 @@ abstract class ChaoxingSigner(
 
     protected fun ChaoxingLocationSignEntity.toRequestLocation(): ChaoxingLocationSignEntity =
         copy(
-            latitude = "%.6f".format(Locale.US, randomizedLatitude).toDouble(),
-            longitude = "%.6f".format(Locale.US, randomizedLongitude).toDouble()
+            latitude = randomizedLatitude,
+            longitude = randomizedLongitude
         )
 
     private fun HttpUrl.Builder.addLocationDataParameter(
@@ -528,7 +529,7 @@ abstract class ChaoxingSigner(
                             "mockData",
                             JSONObject()
                                 .fluentPut("strategy", 0)
-                                .fluentPut("probability", -1)
+                                .fluentPut("probability", 0)
                         )
                     }
                 }
@@ -553,7 +554,7 @@ abstract class ChaoxingSigner(
         val encryptedFields = mapOf(
             "latitude" to position.latitude.toString(),
             "longitude" to position.longitude.toString(),
-            "probability" to "-1"
+            "probability" to "0"
         )
         val signToken = ChaoxingDeviceInfoHelper.buildSignToken(
             credentials.first,
@@ -580,7 +581,7 @@ abstract class ChaoxingSigner(
                 "mockData",
                 JSONObject()
                     .fluentPut("strategy", 0)
-                    .fluentPut("probability", -1)
+                    .fluentPut("probability", 0)
             )
             .fluentPut("locType", 161)
             .fluentPut("address", position.address)
@@ -605,12 +606,6 @@ abstract class ChaoxingSigner(
 
     protected open fun HttpUrl.Builder.addCourseIdParameter(): HttpUrl.Builder {
         addQueryParameter("courseId", courseId.toString())
-        return this
-    }
-
-    protected open fun HttpUrl.Builder.addEnc2Parameter(enc2: String?): HttpUrl.Builder {
-        if (enc2 == null) return this
-        addQueryParameter("enc2", enc2)
         return this
     }
 
@@ -679,13 +674,21 @@ abstract class ChaoxingSigner(
         context: Context,
         isCourseIdParameterAdded: Boolean = false
     ): HttpUrl.Builder {
-        if (faceInformation == null) return this
+        if (faceInformation == null) {
+            addQueryParameter("currentFaceId", "")
+            addQueryParameter("ifCFP", "0")
+            if (!isCourseIdParameterAdded) addCourseIdParameter()
+            addQueryParameter("faceEnc", "")
+            addQueryParameter("faceCode", "")
+            addQueryParameter("faceFailConfirmed", "0")
+            return this
+        }
         addQueryParameter("currentFaceId", faceInformation.objectId)
         addQueryParameter("ifCFP", "0")
         if (!isCourseIdParameterAdded) addCourseIdParameter()
         val (faceEnc, faceCode) = getFaceEncAndCode(faceInformation.objectId, context)
         addQueryParameter("faceEnc", faceEnc)
-        if (!faceCode.isNullOrBlank()) addQueryParameter("faceCode", faceCode)
+        addQueryParameter("faceCode", faceCode.orEmpty())
         addQueryParameter("faceFailConfirmed", "0")
         return this
     }
@@ -706,7 +709,6 @@ abstract class ChaoxingSigner(
         if (result == "签到失败，请重新扫描。")
             throw QRCodeExpiredException()
         if (result.startsWith("checkFace_")) {
-            signEnc2 = result.removePrefix("checkFace_").ifBlank { null }
             throw ChaoxingParseDataException(result, data = result)
         }
         if (result.startsWith("errorLocation")) {
@@ -731,7 +733,6 @@ abstract class ChaoxingSigner(
             if (isCaptchaSubmitted) {
                 throw CaptchaCheckException("验证码凭据未被接受，请重新验证")
             }
-            signEnc2 = result.removePrefix("validate_").takeIf { it != result }?.ifBlank { null }
             return true
         }
         if (result.startsWith("faceFail_")) {
@@ -863,6 +864,7 @@ abstract class ChaoxingSigner(
         }
     }
 
+    @Suppress("Deprecation")
     @Deprecated("Use getCaptchaImageV2 instead", ReplaceWith("getCaptchaImageV2()"))
     @SuppressLint("SetJavaScriptEnabled")
     open suspend fun getCaptchaData(

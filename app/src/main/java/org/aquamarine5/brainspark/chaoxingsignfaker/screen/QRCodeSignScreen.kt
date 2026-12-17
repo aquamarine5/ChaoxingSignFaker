@@ -414,10 +414,10 @@ fun QRCodeSignScreen(
                                                 faceRecognitionData.signUsedFaceBitmaps[selfPhoneNumber] =
                                                     stylizedImage
                                                 ChaoxingUploadedImage(
-                                                    ChaoxingCloudDriveHelper.uploadImage(
+                                                    ChaoxingCloudDriveHelper.uploadImageV2(
                                                         ChaoxingHttpClient.instance!!,
                                                         stylizedImage
-                                                    ),
+                                                    ).objectId,
                                                     originalImage,
                                                     stylizedImage
                                                 )
@@ -499,10 +499,10 @@ fun QRCodeSignScreen(
                                                         faceRecognitionData.signUsedFaceBitmaps[session.phoneNumber] =
                                                             stylizedImage
                                                         ChaoxingUploadedImage(
-                                                            ChaoxingCloudDriveHelper.uploadImage(
+                                                            ChaoxingCloudDriveHelper.uploadImageV2(
                                                                 client,
                                                                 stylizedImage
-                                                            ),
+                                                            ).objectId,
                                                             originalImage,
                                                             stylizedImage
                                                         )

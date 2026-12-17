@@ -104,7 +104,6 @@ object ChaoxingFaceHelper {
             .fluentPut("currentFaceId", objectId)
             .fluentPut("LiveDetectionStatus", 1)
             .fluentPut("collectStatus", 1)
-            .fluentPut("cxtime", cxtime)
             .apply { addSignToken(clientId, fields, cxtime) }
     }
 
@@ -120,6 +119,7 @@ object ChaoxingFaceHelper {
         val sc = deviceInfo.getString("sc")?.takeIf { it.isNotBlank() }
             ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 sc，请刷新账号信息后重试")
         fluentPut("cxcid", cxcid)
+        fluentPut("cxtime", cxtime)
         fluentPut(
             "signToken",
             ChaoxingDeviceInfoHelper.buildSignToken(cxcid, sc, cxtime, fields)
@@ -216,7 +216,7 @@ object ChaoxingFaceHelper {
             (storedFaceRecognitionImages.getValue(context)[phoneNumber]?.size ?: 0) <
                     MAX_FACE_IMAGES
         ) { "最多只能保存$MAX_FACE_IMAGES 张人脸照片" }
-        val objectId = ChaoxingCloudDriveHelper.uploadImage(client, bitmap)
+        val objectId = ChaoxingCloudDriveHelper.uploadImageV2(client, bitmap).objectId
         val image = ChaoxingFaceRecognitionImage.newBuilder()
             .setObjectId(objectId)
             .setUseCount(0)

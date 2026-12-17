@@ -125,7 +125,6 @@ class ChaoxingGestureSigner(
                     .addQueryParameter("deviceCode", client.deviceCode)
                     .addLocationParameter(requestLocation, false)
                     .addLocationResultParameter(requestLocation, context)
-                    .addEnc2Parameter(signEnc2)
                     .addValidateQueryParameter(captchaValidate)
                     .build()
         ).header(

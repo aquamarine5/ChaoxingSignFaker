@@ -43,6 +43,7 @@ open class ChaoxingHttpRequester internal constructor(
     var configuredFid by Snapshot.withMutableSnapshot { mutableIntStateOf(initialConfiguredFid) }
         protected set
 
+    @Deprecated("Use uploadImageV2 instead")
     var storageCloudToken: String? = null
 
     private val routedHttpClient: OkHttpClient by lazy {

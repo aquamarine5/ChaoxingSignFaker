@@ -15,6 +15,7 @@ import okhttp3.HttpUrl
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingActivityHelper.NO_SIGN_OFF_EVENT
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.ChaoxingPhotoActivityEntity
@@ -44,6 +45,7 @@ class ChaoxingPhotoSigner(
         ChaoxingParseDataException("签到类型不匹配，应是图片签到", throwable)
 
     companion object {
+        @Deprecated("Use uploadImageV2 instead")
         const val URL_CLOUD_UPLOAD = "https://pan-yz.chaoxing.com/upload?_from=mobilelearn&_token="
     }
 
@@ -69,7 +71,10 @@ class ChaoxingPhotoSigner(
         addCourseIdParameter()
         addQueryParameter("uid", client.puid.toString())
         addQueryParameter("clientip", "")
-        addQueryParameter("useragent", "")
+        addQueryParameter(
+            "useragent",
+            chaoxingClientInfo.resolveWebviewUserAgent(client.sessionUniqueId, client.sessionDeviceModel)
+        )
         addQueryParameter("latitude", "-1")
         addQueryParameter("longitude", "-1")
         addQueryParameter("appType", "15")
@@ -78,7 +83,6 @@ class ChaoxingPhotoSigner(
         addQueryParameter("name", client.name)
         addValidateQueryParameter(captchaValidate)
         addQueryParameter("deviceCode", client.deviceCode)
-        addEnc2Parameter(signEnc2)
         if (uploadedImage != null) {
             requirePredictable(context != null) { "拍照签名缺少上下文" }
             addQueryParameter(
@@ -109,6 +113,8 @@ class ChaoxingPhotoSigner(
             .fluentPut("type", type)
             .fluentPut("size", uploadedImage.size)
             .fluentPut("isMirror", 0)
+        uploadedImage.resid?.takeIf { it.isNotBlank() }?.let { file.fluentPut("resid", it) }
+        uploadedImage.thumbnail?.takeIf { it.isNotBlank() }?.let { file.fluentPut("thumbnail", it) }
         val files = JSONArray(listOf(file))
         return JSONObject()
             .fluentPut("camera", 5)

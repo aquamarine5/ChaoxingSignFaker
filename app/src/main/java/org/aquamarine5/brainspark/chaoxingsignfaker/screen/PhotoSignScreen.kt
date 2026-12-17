@@ -471,7 +471,7 @@ fun PhotoSignScreen(
                                     context = context,
                                     onSelfSigning = { value ->
                                         runCatching {
-                                            ChaoxingCloudDriveHelper.uploadImageWithMetadata(
+                                            ChaoxingCloudDriveHelper.uploadImageV2(
                                                 ChaoxingHttpClient.instance!!,
                                                 randomizeStylizeImage(value[0])
                                             ).let { uploadedImage ->
@@ -523,7 +523,7 @@ fun PhotoSignScreen(
                                                         context
                                                     )
                                                     val uploadedImage =
-                                                        ChaoxingCloudDriveHelper.uploadImageWithMetadata(
+                                                        ChaoxingCloudDriveHelper.uploadImageV2(
                                                             client,
                                                             randomizeStylizeImage(
                                                                 value[bitmapIndexList.indexOf(
