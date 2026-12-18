@@ -337,7 +337,15 @@ class ChaoxingHttpClient internal constructor(
                             .apply {
                                 runCatching {
                                     ChaoxingDeviceInfoHelper.buildEncryptedDeviceInfo(
-                                        context
+                                        context,
+                                        ChaoxingDeviceInfoHelper.getOrRandomUniqueId(
+                                            context,
+                                            phoneNumber
+                                        ),
+                                        ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(
+                                            context,
+                                            phoneNumber
+                                        )
                                     )
                                 }.onSuccess { encryptedDeviceInfo ->
                                     url(

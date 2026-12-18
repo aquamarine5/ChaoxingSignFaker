@@ -8,9 +8,7 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.api
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.media.MediaDrm
 import android.os.Build
-import android.provider.Settings
 import android.util.Base64
 import com.alibaba.fastjson2.JSONObject
 import com.umeng.commonsdk.UMConfigure
@@ -45,9 +43,14 @@ object ChaoxingDeviceInfoHelper {
     private val UA_DEVICE_SEGMENT = Regex("\\(device:[^)]*\\)")
     private val UA_BUILD_MODEL_SEGMENT = Regex("(Android [^;)]*;\\s*)[^;)]*(\\s+Build/)")
 
-    suspend fun buildEncryptedDeviceInfo(context: Context): String =
+    suspend fun buildEncryptedDeviceInfo(
+        context: Context,
+        deviceUniqueId: String,
+        deviceModel: String
+    ): String =
         encryptByRsa(
-            serializeDeviceInfo(buildDeviceInfo(context)).toByteArray(Charsets.UTF_8)
+            serializeDeviceInfo(buildDeviceInfo(context, deviceUniqueId, deviceModel))
+                .toByteArray(Charsets.UTF_8)
         )
 
     private fun serializeDeviceInfo(fields: Map<String, Any>): String {
@@ -203,35 +206,31 @@ object ChaoxingDeviceInfoHelper {
         }
     }
 
-    @SuppressLint("HardwareIds")
-    private suspend fun buildDeviceInfo(context: Context): Map<String, Any> {
-        val androidId = runCatching {
-            Settings.Secure.getString(
-                context.contentResolver,
-                Settings.Secure.ANDROID_ID
-            )
-        }.getOrNull().orEmpty()
-        val deviceUniqueId =
-            sha256("${chaoxingClientInfo.packageName}:$androidId:${Build.FINGERPRINT}")
+    private suspend fun buildDeviceInfo(
+        context: Context,
+        deviceUniqueId: String,
+        deviceModel: String
+    ): Map<String, Any> {
+        val mediaDrmId = ""
         val metrics = context.resources.displayMetrics
         return mapOf(
             "platform" to "android",
             "app_name" to chaoxingClientInfo.packageName,
             "app_ver" to chaoxingClientInfo.applicationVersion,
-            "mediaDrmId" to getMediaDrmId(),
-            "cdtype" to "XxtSign-Local-Android",
+            "mediaDrmId" to mediaDrmId,
+            "cdtype" to deviceModel,
             "os_name" to (Build.VERSION.CODENAME ?: "REL"),
             "os_ver" to (Build.VERSION.RELEASE ?: ""),
             "os_lang" to Locale.getDefault().language,
             "cpu_ar" to Build.SUPPORTED_ABIS.joinToString(","),
             "resolution" to "${metrics.widthPixels}*${metrics.heightPixels}",
-            "brand" to (Build.BRAND ?: ""),
+            "brand" to brandForDeviceModel(deviceModel),
             "hardware" to (Build.HARDWARE ?: ""),
             "board" to (Build.BOARD ?: ""),
             "dpi" to metrics.densityDpi.toString(),
             "device_id" to deviceUniqueId,
             "oaid" to getLocalMachineUniqueId(context),
-            "cdid" to deviceUniqueId,
+            "cdid" to mediaDrmId.ifEmpty { deviceUniqueId },
             "time_stamp" to System.currentTimeMillis()
         )
     }
@@ -250,17 +249,6 @@ object ChaoxingDeviceInfoHelper {
         return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun getMediaDrmId(): String =
-        runCatching {
-            val widevineUuid = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
-            MediaDrm(widevineUuid).use { mediaDrm ->
-                Base64.encodeToString(
-                    mediaDrm.getPropertyByteArray(MediaDrm.PROPERTY_DEVICE_UNIQUE_ID),
-                    Base64.NO_WRAP
-                )
-            }
-        }.getOrDefault("")
-
     private fun ByteArray.toFixedBlock(size: Int): ByteArray =
         when {
             this.size == size -> this
@@ -275,13 +263,6 @@ object ChaoxingDeviceInfoHelper {
         }
         return -1
     }
-
-    private fun sha256(value: String): String =
-        sha256(value.toByteArray(Charsets.UTF_8))
-
-    private fun sha256(value: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(value)
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     private val vivo = listOf(
         "V2241A",
@@ -630,6 +611,19 @@ object ChaoxingDeviceInfoHelper {
         vivo + iqoo + huawei + honor + oppo + samsung + xiaomi + redmi + oneplus
 
     fun randomDeviceModel(): String = deviceModels.random()
+
+    private fun brandForDeviceModel(deviceModel: String): String = when (deviceModel) {
+        in vivo -> "vivo"
+        in iqoo -> "iQOO"
+        in huawei -> "HUAWEI"
+        in honor -> "HONOR"
+        in oppo -> "OPPO"
+        in samsung -> "samsung"
+        in xiaomi -> "Xiaomi"
+        in redmi -> "Redmi"
+        in oneplus -> "OnePlus"
+        else -> Build.BRAND ?: ""
+    }
 
     fun randomUniqueId(): String = UUID.randomUUID().toString().replace("-", "")
 
