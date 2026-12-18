@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeParseResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignActivityEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
@@ -30,6 +31,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPasswordSigne
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.addWebViewDocumentHeaders
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.OnlyAppDevelopedMode
@@ -249,7 +251,15 @@ object ChaoxingSignHelper {
                         classId,
                         courseId
                     )
-                ).build()
+                )
+                    .addWebViewDocumentHeaders(
+                        chaoxingClientInfo.resolveWebviewUserAgent(
+                            client.sessionUniqueId,
+                            client.sessionDeviceModel
+                        ),
+                        chaoxingClientInfo.packageName
+                    )
+                    .build()
             ).execute().use {
                 it.checkResponseThrowException()
                 it.body.string()

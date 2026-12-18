@@ -240,7 +240,8 @@ open class ChaoxingHttpRequester internal constructor(
                         chain.request().run {
                             val currentUserAgent = header("User-Agent")
                             if (currentUserAgent == null ||
-                                currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) ||
+                                (currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) &&
+                                    !currentUserAgent.startsWith("Mozilla/5.0")) ||
                                 currentUserAgent == ChaoxingHttpClient.instance?.userAgent
                             ) {
                                 newBuilder().header(
@@ -301,7 +302,8 @@ open class ChaoxingHttpRequester internal constructor(
                         chain.request().run {
                             val currentUserAgent = header("User-Agent")
                             if (currentUserAgent == null ||
-                                currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) ||
+                                (currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) &&
+                                    !currentUserAgent.startsWith("Mozilla/5.0")) ||
                                 currentUserAgent == ChaoxingHttpClient.instance?.userAgent
                             ) {
                                 newBuilder().header(

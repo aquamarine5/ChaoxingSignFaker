@@ -36,6 +36,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.toOriginSignHost
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingCaptchaDataEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignActivityStatus
@@ -53,6 +54,58 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
+
+internal fun Request.Builder.addWebViewDocumentHeaders(
+    userAgent: String,
+    packageName: String
+): Request.Builder =
+    header("User-Agent", userAgent)
+        .header(
+            "Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        )
+        .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+        .header("Cache-Control", "max-age=0")
+        .header("X-Requested-With", packageName)
+        .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+        .header("sec-ch-ua-mobile", "?1")
+        .header("sec-ch-ua-platform", "\"Android\"")
+        .header("Sec-Fetch-Site", "none")
+        .header("Sec-Fetch-Mode", "navigate")
+        .header("Sec-Fetch-User", "?1")
+        .header("Sec-Fetch-Dest", "document")
+        .header("Upgrade-Insecure-Requests", "1")
+
+internal fun Request.Builder.addWebViewXhrHeaders(
+    userAgent: String,
+    accept: String
+): Request.Builder =
+    header("User-Agent", userAgent)
+        .header("Accept", accept)
+        .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+        .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+        .header("sec-ch-ua-mobile", "?1")
+        .header("sec-ch-ua-platform", "\"Android\"")
+        .header("Sec-Fetch-Site", "same-origin")
+        .header("Sec-Fetch-Mode", "cors")
+        .header("Sec-Fetch-Dest", "empty")
+
+internal fun Request.Builder.addWebViewScriptHeaders(
+    userAgent: String,
+    packageName: String,
+    referer: String
+): Request.Builder =
+    header("User-Agent", userAgent)
+        .header("Accept", "*/*")
+        .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+        .header("Referer", referer)
+        .header("X-Requested-With", packageName)
+        .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+        .header("sec-ch-ua-mobile", "?1")
+        .header("sec-ch-ua-platform", "\"Android\"")
+        .header("Sec-Fetch-Site", "cross-site")
+        .header("Sec-Fetch-Mode", "no-cors")
+        .header("Sec-Fetch-Dest", "script")
 
 abstract class ChaoxingSigner(
     val client: ChaoxingHttpRequester,
@@ -134,6 +187,7 @@ abstract class ChaoxingSigner(
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Origin", "https://mobilelearn.chaoxing.com")
+            .addWebViewXhrHeaders(webViewUserAgent, "*/*")
             .post(formBuilder.build())
     }
 
@@ -283,6 +337,15 @@ abstract class ChaoxingSigner(
         tryResendWhenSignFailed(request, captchaValidate, faceInformation, context, position)
             ?: throw throwable
     }
+
+    protected val webViewUserAgent: String
+        get() = chaoxingClientInfo.resolveWebviewUserAgent(
+            client.sessionUniqueId,
+            client.sessionDeviceModel
+        )
+
+    protected fun Request.Builder.addWebViewDocumentHeaders(): Request.Builder =
+        addWebViewDocumentHeaders(webViewUserAgent, chaoxingClientInfo.packageName)
 
     protected fun getPreSignUrl(): HttpUrl = buildPreSignUrl()
 
@@ -440,6 +503,7 @@ abstract class ChaoxingSigner(
                 Request.Builder().get().url(
                     buildOldPreSignUrl(activeId, chatId, client.puid, classId, courseId)
                 )
+                    .addWebViewDocumentHeaders()
                     .build()
             ).execute()
         else
@@ -448,7 +512,10 @@ abstract class ChaoxingSigner(
                     FormBody.Builder().addEncoded("ext", extContent).build()
                 ).url(
                     getPreSignUrl()
-                ).build()
+                )
+                    .addWebViewDocumentHeaders()
+                    .header("Origin", "null")
+                    .build()
             ).execute()
 
     private suspend fun handlePreSignResponse(
@@ -794,8 +861,10 @@ abstract class ChaoxingSigner(
                     .addQueryParameter("iv", dataEntity.iv)
                     .addQueryParameter("_", System.currentTimeMillis().toString())
                     .build()
-            ).header(
-                "Referer", getOriginPreSignUrl().toString()
+            ).addWebViewScriptHeaders(
+                webViewUserAgent,
+                chaoxingClientInfo.packageName,
+                getOriginPreSignUrl().toString()
             ).build()
         ).execute().use {
             it.checkResponseThrowException()
@@ -821,6 +890,10 @@ abstract class ChaoxingSigner(
                 URL_CAPTCHA_CONF.newBuilder()
                     .addQueryParameter("captchaId", getCaptchaId())
                     .addQueryParameter("_", System.currentTimeMillis().toString()).build()
+            ).addWebViewScriptHeaders(
+                webViewUserAgent,
+                chaoxingClientInfo.packageName,
+                getOriginPreSignUrl().toString()
             ).build()
         ).execute().use {
             it.checkResponseThrowException()
@@ -838,9 +911,13 @@ abstract class ChaoxingSigner(
     ) {
         getCaptchaData(context) {
             client.newCall(
-                Request.Builder().get().url(it).header(
-                    "Referer", getOriginPreSignUrl().toString()
-                ).build()
+                Request.Builder().get().url(it)
+                    .addWebViewScriptHeaders(
+                webViewUserAgent,
+                chaoxingClientInfo.packageName,
+                getOriginPreSignUrl().toString()
+            )
+                    .build()
             ).execute().use { response ->
                 val jsonResult = JSONObject.parseObject(
                     response.body.string().replace("cx_captcha_function(", "").replace(")", "")
@@ -874,6 +951,7 @@ abstract class ChaoxingSigner(
         getCaptchaConf()
         var webview: WebView? = WebView(context).apply {
             settings.javaScriptEnabled = true
+            settings.userAgentString = webViewUserAgent
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -946,6 +1024,10 @@ abstract class ChaoxingSigner(
                     .addQueryParameter("iv", iv)
                     .addQueryParameter("_", System.currentTimeMillis().toString())
                     .build()
+            ).addWebViewScriptHeaders(
+                webViewUserAgent,
+                chaoxingClientInfo.packageName,
+                getOriginPreSignUrl().toString()
             ).build()
         ).execute().use {
             it.checkResponseThrowException()

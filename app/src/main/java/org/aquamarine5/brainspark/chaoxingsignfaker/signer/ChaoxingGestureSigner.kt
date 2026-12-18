@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingDeviceInfoHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
@@ -38,7 +39,12 @@ class ChaoxingGestureSigner(
             "https://mobilelearn.chaoxing.com/widget/sign/pcStuSignController/checkSignCode".toHttpUrl()
         private val URL_WEIXIN_PRESIGN =
             "https://mobilewx.chaoxing.com/widget/weixin/sign/stuSignController/preSign".toHttpUrl()
-        private val SIGN_CODE_PATTERN = """id="signCode"\s+value="([^"]+)""".toRegex()
+        private val SIGN_CODE_PATTERN = """id="signCode"[^>]*?value="([^"]+)""".toRegex()
+
+        private fun weChatUserAgent(deviceModel: String): String =
+            ChaoxingDeviceInfoHelper.systemWebViewAgentTemplate()
+                .replace("{model}", deviceModel) +
+                " XWEB/1530000 MicroMessenger/8.0.56.2800(0x2800383D) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
     }
 
     suspend fun getGestureSignCode(): String = withContext(Dispatchers.IO) {
@@ -49,7 +55,7 @@ class ChaoxingGestureSigner(
                     .addQueryParameter("activeId", activeId.toString())
                     .addQueryParameter("puid", client.puid.toString())
                     .build()
-            ).build()
+            ).header("User-Agent", weChatUserAgent(client.sessionDeviceModel)).build()
         ).execute().use {
             it.checkResponseThrowException()
             val signCode = SIGN_CODE_PATTERN.find(it.body.string())?.groupValues?.get(1)
