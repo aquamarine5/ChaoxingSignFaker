@@ -16,11 +16,8 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.use
 import java.nio.FloatBuffer
-import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
-import kotlin.random.Random
 
 object ChaoxingCaptchaPredictor {
     private const val MODEL_FILENAME = "captcha.ort"
@@ -107,37 +104,6 @@ object ChaoxingCaptchaPredictor {
                 }
             }
         }
-    }
-
-    fun simulateDragPoints(targetX: Float): List<Float> {
-        val target = targetX.coerceIn(0f, 280f)
-        if (target <= 0f) return listOf(0f)
-        val intervalCount = (target / 8f).toInt().coerceIn(14, 34)
-        val weights = List(intervalCount) { index ->
-            val center = (index + 0.5f) / intervalCount
-            val bell = sin(PI.toFloat() * center)
-            bell * Random.nextDouble(0.55, 1.5).toFloat()
-        }
-        val weightSum = weights.sum()
-        val points = mutableListOf(0f)
-        var current = 0f
-        weights.forEach { weight ->
-            current += target * weight / weightSum
-            points.add(current)
-        }
-        points[points.lastIndex] = target
-        for (index in 1 until points.lastIndex) {
-            val fraction = index.toFloat() / points.lastIndex
-            val jitterScale = sin(PI.toFloat() * fraction)
-            points[index] =
-                (points[index] + Random.nextDouble(-1.6, 1.6).toFloat() * jitterScale)
-                    .coerceIn(0f, 280f)
-        }
-        if (points.size > 3 && Random.nextDouble() < 0.4) {
-            points[points.lastIndex - 1] =
-                (target + Random.nextDouble(0.5, 3.0).toFloat()).coerceAtMost(280f)
-        }
-        return points
     }
 
     private fun nonMaxSuppression(detections: List<SliderGapDetection>): List<SliderGapDetection> {

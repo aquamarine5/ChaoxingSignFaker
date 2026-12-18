@@ -884,14 +884,9 @@ abstract class ChaoxingSigner(
 
     open suspend fun checkCaptchaResult(
         xPosition: Float,
-        dataEntity: ChaoxingCaptchaDataEntity,
-        coordinatePoints: List<Float>
+        dataEntity: ChaoxingCaptchaDataEntity
     ): String? = withContext(Dispatchers.IO) {
         val targetX = xPosition.toInt().coerceAtLeast(0)
-        val coordinate =
-            coordinatePoints.joinToString(prefix = "[", postfix = "]") { point ->
-                "{\"x\":${point.toInt().coerceIn(0, 280)},\"y\":80}"
-            }
         client.newCall(
             Request.Builder().get().url(
                 URL_CAPTCHA_RESULT.newBuilder()
@@ -899,7 +894,7 @@ abstract class ChaoxingSigner(
                     .addQueryParameter("type", dataEntity.type)
                     .addQueryParameter("token", dataEntity.token)
                     .addQueryParameter("textClickArr", "[{\"x\":$targetX}]")
-                    .addQueryParameter("coordinate", coordinate)
+                    .addQueryParameter("coordinate", "[]")
                     .addQueryParameter("runEnv", "10")
                     .addQueryParameter("version", dataEntity.version)
                     .addQueryParameter("t", "a")
