@@ -33,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,7 +75,6 @@ fun CaptchaHandlerDialog(
     var data by remember { mutableStateOf<ChaoxingCaptchaDataEntity?>(null) }
     var shadeImageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var cutoutImageBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    val dragCoordinatePoints = remember(data) { mutableStateListOf<Float>() }
     var lastAcceptedSliderValue by remember(data) { mutableFloatStateOf(0f) }
     var containerWidth by remember { mutableFloatStateOf(320f) }
     val snackbar = LocalSnackbarHostState.current
@@ -125,12 +123,7 @@ fun CaptchaHandlerDialog(
     ): Boolean {
         signer.checkCaptchaResult(
             normalizedPosition,
-            data!!,
-            if (isAutoCheck || dragCoordinatePoints.isEmpty()) {
-                ChaoxingCaptchaPredictor.simulateDragPoints(normalizedPosition)
-            } else {
-                dragCoordinatePoints
-            }
+            data!!
         )
             .let { result ->
                 if (result == null) {
@@ -254,12 +247,6 @@ fun CaptchaHandlerDialog(
                                     sliderState.value = lastAcceptedSliderValue
                                 } else {
                                     lastAcceptedSliderValue = newValue
-                                    val point =
-                                        ((newValue / sliderMaxValue) * 280f - 8)
-                                            .coerceIn(0f, 280f)
-                                    if (dragCoordinatePoints.lastOrNull()?.toInt() != point.toInt()) {
-                                        dragCoordinatePoints.add(point)
-                                    }
                                 }
                             },
                             onValueChangeFinished = {
