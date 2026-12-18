@@ -31,7 +31,6 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPasswordSigne
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPhotoSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
-import org.aquamarine5.brainspark.chaoxingsignfaker.signer.addWebViewDocumentHeaders
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingPredictableException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.OnlyAppDevelopedMode
@@ -242,27 +241,29 @@ object ChaoxingSignHelper {
                 ?: classId.takeIf { it > 0 }?.let {
                     ChaoxingCourseHelper.getCourseIdFromClassId(client, it).getOrNull()
                 } ?: 0L
-            val pageBody = client.newCall(
-                Request.Builder().get().url(
-                    ChaoxingSigner.buildOldPreSignUrl(
-                        activeId,
-                        chatId,
-                        client.puid,
-                        classId,
-                        courseId
+            val pageBody = with(ChaoxingSigner) {
+                client.newCall(
+                    Request.Builder().get().url(
+                        ChaoxingSigner.buildOldPreSignUrl(
+                            activeId,
+                            chatId,
+                            client.puid,
+                            classId,
+                            courseId
+                        )
                     )
-                )
-                    .addWebViewDocumentHeaders(
-                        chaoxingClientInfo.resolveWebviewUserAgent(
-                            client.sessionUniqueId,
-                            client.sessionDeviceModel
-                        ),
-                        chaoxingClientInfo.packageName
-                    )
-                    .build()
-            ).execute().use {
-                it.checkResponseThrowException()
-                it.body.string()
+                        .addWebViewDocumentHeaders(
+                            chaoxingClientInfo.resolveWebviewUserAgent(
+                                client.sessionDeviceId,
+                                client.sessionDeviceModel
+                            ),
+                            chaoxingClientInfo.packageName
+                        )
+                        .build()
+                ).execute().use {
+                    it.checkResponseThrowException()
+                    it.body.string()
+                }
             }
             when {
                 pageBody.contains("拍照") -> PhotoSignDestination(

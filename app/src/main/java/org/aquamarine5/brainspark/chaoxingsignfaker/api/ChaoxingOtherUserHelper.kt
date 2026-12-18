@@ -44,12 +44,12 @@ object ChaoxingOtherUserHelper {
         sharedEntity: ChaoxingOtherUserSharedEntity
     ): ChaoxingOtherUserSession {
         val sharedDeviceCode = sharedEntity.deviceCode?.takeIf { it.isNotEmpty() }
-        val sharedUniqueId = sharedEntity.uniqueId?.takeIf { it.isNotEmpty() }
+        val sharedDeviceId = sharedEntity.deviceId?.takeIf { it.isNotEmpty() }
         val sharedDeviceModel = sharedEntity.deviceModel?.takeIf { it.isNotEmpty() }
         val isDeviceCodeChanged = sharedDeviceCode != null &&
                 (sharedDeviceCode != deviceCode || !isNotRandomizedDeviceCode || isDeviceCodeDuplicatedSignBefore)
-        val isDeviceInformationChanged = sharedUniqueId != null && sharedDeviceModel != null &&
-                (sharedUniqueId != uniqueId || sharedDeviceModel != deviceModel || !isEnhancedDeviceInformation)
+        val isDeviceInformationChanged = sharedDeviceId != null && sharedDeviceModel != null &&
+                (sharedDeviceId != deviceId || sharedDeviceModel != deviceModel || !isEnhancedDeviceInformation)
         if (!isDeviceCodeChanged && !isDeviceInformationChanged) return this
         val builder = toBuilder()
         if (isDeviceCodeChanged) {
@@ -58,7 +58,7 @@ object ChaoxingOtherUserHelper {
                 .setIsDeviceCodeDuplicatedSignBefore(false)
         }
         if (isDeviceInformationChanged) {
-            builder.setUniqueId(sharedUniqueId)
+            builder.setDeviceId(sharedDeviceId)
                 .setDeviceModel(sharedDeviceModel)
                 .setIsEnhancedDeviceInformation(true)
         }
@@ -114,8 +114,8 @@ object ChaoxingOtherUserHelper {
                 .filter { it in availableFaceObjectIds }.take(ChaoxingFaceHelper.MAX_FACE_IMAGES)
             val deviceCode = sharedEntity.deviceCode?.takeIf { it.isNotEmpty() }
                 ?: ChaoxingDeviceInfoHelper.getOrRandomDeviceCode(context, sharedEntity.phoneNumber)
-            val uniqueId = sharedEntity.uniqueId?.takeIf { it.isNotEmpty() }
-                ?: ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, sharedEntity.phoneNumber)
+            val deviceId = sharedEntity.deviceId?.takeIf { it.isNotEmpty() }
+                ?: ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, sharedEntity.phoneNumber)
             val deviceModel = sharedEntity.deviceModel?.takeIf { it.isNotEmpty() }
                 ?: ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(
                     context,
@@ -126,7 +126,7 @@ object ChaoxingOtherUserHelper {
             }&name=${
                 Uri.encode(sharedEntity.userName)
             }&face=${faceObjectIds.joinToString(",")}&dc=${Uri.encode(deviceCode)}" +
-                    "&uid=${Uri.encode(uniqueId)}&dm=${Uri.encode(deviceModel)}"
+                    "&uid=${Uri.encode(deviceId)}&dm=${Uri.encode(deviceModel)}"
         }
 
     suspend fun generateQRCode(
@@ -163,14 +163,14 @@ object ChaoxingOtherUserHelper {
     ): ChaoxingOtherUserSession =
         withContext(Dispatchers.IO) {
             val sessionForLogin = session.toBuilder()
-                .setUniqueId(
-                    ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, session.phoneNumber)
+                .setDeviceId(
+                    ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, session.phoneNumber)
                 )
                 .setDeviceModel(
                     ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(context, session.phoneNumber)
                 ).build()
             val sessionUserAgent = chaoxingClientInfo.resolveNativeUserAgent(
-                sessionForLogin.uniqueId,
+                sessionForLogin.deviceId,
                 sessionForLogin.deviceModel
             )
             val tempOkHttpClient =
@@ -305,16 +305,16 @@ object ChaoxingOtherUserHelper {
                 )
             }
 
-            val sessionUniqueId = sharedEntity.uniqueId?.takeIf { it.isNotEmpty() }
-                ?: existedSession?.uniqueId?.takeIf { it.isNotEmpty() }
-                ?: ChaoxingDeviceInfoHelper.randomUniqueId()
+            val sessionDeviceId = sharedEntity.deviceId?.takeIf { it.isNotEmpty() }
+                ?: existedSession?.deviceId?.takeIf { it.isNotEmpty() }
+                ?: ChaoxingDeviceInfoHelper.randomDeviceId()
             val sessionDeviceModel = sharedEntity.deviceModel?.takeIf { it.isNotEmpty() }
                 ?: existedSession?.deviceModel?.takeIf { it.isNotEmpty() }
                 ?: ChaoxingDeviceInfoHelper.randomDeviceModel()
             val isEnhancedDeviceInformation = existedSession?.isEnhancedDeviceInformation == true ||
-                    (sharedEntity.uniqueId?.isNotEmpty() == true && sharedEntity.deviceModel?.isNotEmpty() == true)
+                    (sharedEntity.deviceId?.isNotEmpty() == true && sharedEntity.deviceModel?.isNotEmpty() == true)
             val sessionUserAgent = chaoxingClientInfo.resolveNativeUserAgent(
-                sessionUniqueId,
+                sessionDeviceId,
                 sessionDeviceModel
             )
             val tempOkHttpClient =
@@ -346,7 +346,7 @@ object ChaoxingOtherUserHelper {
                 .setName(sharedEntity.userName.ifEmpty { userEntity.name })
                 .setPuid(puid)
                 .setPhoneNumber(sharedEntity.phoneNumber)
-                .setUniqueId(sessionUniqueId)
+                .setDeviceId(sessionDeviceId)
                 .setDeviceModel(sessionDeviceModel)
                 .setIsDeviceCodeDuplicatedSignBefore(false)
                 .setIsEnhancedDeviceInformation(isEnhancedDeviceInformation)

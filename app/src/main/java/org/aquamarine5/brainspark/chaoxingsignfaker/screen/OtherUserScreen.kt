@@ -2111,7 +2111,7 @@ fun OtherUserScreen(
                                 .orEmpty()
                             val deviceCode =
                                 url.queryParameter("dc")?.takeIf { it.isNotEmpty() }
-                            val uniqueId =
+                            val deviceId =
                                 url.queryParameter("uid")?.takeIf { it.isNotEmpty() }
                             val deviceModel =
                                 url.queryParameter("dm")?.takeIf { it.isNotEmpty() }
@@ -2130,7 +2130,7 @@ fun OtherUserScreen(
                                             name,
                                             faceObjectIds,
                                             deviceCode,
-                                            uniqueId,
+                                            deviceId,
                                             deviceModel,
                                         )
                                     )
