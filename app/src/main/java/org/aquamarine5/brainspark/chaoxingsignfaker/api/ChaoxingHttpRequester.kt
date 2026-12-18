@@ -34,11 +34,11 @@ open class ChaoxingHttpRequester internal constructor(
     var deviceCode: String,
     initialConfiguredFid: Int,
     internal val otherUserSession: ChaoxingOtherUserSession? = null,
-    internal val sessionUniqueId: String,
+    internal val sessionDeviceId: String,
     internal val sessionDeviceModel: String,
 ) {
     val userAgent: String
-        get() = chaoxingClientInfo.resolveNativeUserAgent(sessionUniqueId, sessionDeviceModel)
+        get() = chaoxingClientInfo.resolveNativeUserAgent(sessionDeviceId, sessionDeviceModel)
 
     var configuredFid by Snapshot.withMutableSnapshot { mutableIntStateOf(initialConfiguredFid) }
         protected set
@@ -130,7 +130,7 @@ open class ChaoxingHttpRequester internal constructor(
             deviceCode = deviceCode,
             initialConfiguredFid = effectiveConfiguredFid,
             okHttpClient = okHttpClient,
-            sessionUniqueId = sessionUniqueId,
+            sessionDeviceId = sessionDeviceId,
             sessionDeviceModel = sessionDeviceModel,
         )
         ChaoxingHttpRequesterPool.cacheClient(this, createdClient)
@@ -229,8 +229,8 @@ open class ChaoxingHttpRequester internal constructor(
             session: ChaoxingOtherUserSession,
             context: Context,
         ): ChaoxingHttpRequester {
-            val sessionUniqueId =
-                ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, session.phoneNumber)
+            val sessionDeviceId =
+                ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, session.phoneNumber)
             val sessionDeviceModel =
                 ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(context, session.phoneNumber)
             val baseClient = ChaoxingHttpClient.instance?.okHttpClient ?: OkHttpClient()
@@ -247,7 +247,7 @@ open class ChaoxingHttpRequester internal constructor(
                                 newBuilder().header(
                                     "User-Agent",
                                     chaoxingClientInfo.resolveNativeUserAgent(
-                                        sessionUniqueId,
+                                        sessionDeviceId,
                                         sessionDeviceModel
                                     )
                                 ).build()
@@ -282,7 +282,7 @@ open class ChaoxingHttpRequester internal constructor(
                 session.resolveDeviceCode(context),
                 resolvedFid,
                 session,
-                sessionUniqueId,
+                sessionDeviceId,
                 sessionDeviceModel,
             )
         }
@@ -292,8 +292,8 @@ open class ChaoxingHttpRequester internal constructor(
             context: Context,
         ): ChaoxingHttpRequester {
             val session = dataStore.loginSession
-            val sessionUniqueId = session.phoneNumber.takeIf { it.isNotEmpty() }
-                ?.let { ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, it) }
+            val sessionDeviceId = session.phoneNumber.takeIf { it.isNotEmpty() }
+                ?.let { ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, it) }
                 .orEmpty()
             val sessionDeviceModel = ChaoxingDeviceInfoHelper.localDeviceModel()
             val okHttpClient = OkHttpClient.Builder().cookieJar(ChaoxingHttpCookieJar())
@@ -309,7 +309,7 @@ open class ChaoxingHttpRequester internal constructor(
                                 newBuilder().header(
                                     "User-Agent",
                                     chaoxingClientInfo.resolveNativeUserAgent(
-                                        sessionUniqueId,
+                                        sessionDeviceId,
                                         sessionDeviceModel
                                     )
                                 ).build()
@@ -340,7 +340,7 @@ open class ChaoxingHttpRequester internal constructor(
                 session.deviceCode.takeIf { it.isNotEmpty() }
                     ?: ChaoxingDeviceInfoHelper.getCachedLocalMachineDeviceCode(context),
                 resolvedFid,
-                sessionUniqueId = sessionUniqueId,
+                sessionDeviceId = sessionDeviceId,
                 sessionDeviceModel = sessionDeviceModel,
             )
         }

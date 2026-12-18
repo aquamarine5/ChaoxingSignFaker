@@ -55,58 +55,6 @@ import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 
-internal fun Request.Builder.addWebViewDocumentHeaders(
-    userAgent: String,
-    packageName: String
-): Request.Builder =
-    header("User-Agent", userAgent)
-        .header(
-            "Accept",
-            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-        )
-        .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
-        .header("Cache-Control", "max-age=0")
-        .header("X-Requested-With", packageName)
-        .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
-        .header("sec-ch-ua-mobile", "?1")
-        .header("sec-ch-ua-platform", "\"Android\"")
-        .header("Sec-Fetch-Site", "none")
-        .header("Sec-Fetch-Mode", "navigate")
-        .header("Sec-Fetch-User", "?1")
-        .header("Sec-Fetch-Dest", "document")
-        .header("Upgrade-Insecure-Requests", "1")
-
-internal fun Request.Builder.addWebViewXhrHeaders(
-    userAgent: String,
-    accept: String
-): Request.Builder =
-    header("User-Agent", userAgent)
-        .header("Accept", accept)
-        .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
-        .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
-        .header("sec-ch-ua-mobile", "?1")
-        .header("sec-ch-ua-platform", "\"Android\"")
-        .header("Sec-Fetch-Site", "same-origin")
-        .header("Sec-Fetch-Mode", "cors")
-        .header("Sec-Fetch-Dest", "empty")
-
-internal fun Request.Builder.addWebViewScriptHeaders(
-    userAgent: String,
-    packageName: String,
-    referer: String
-): Request.Builder =
-    header("User-Agent", userAgent)
-        .header("Accept", "*/*")
-        .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
-        .header("Referer", referer)
-        .header("X-Requested-With", packageName)
-        .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
-        .header("sec-ch-ua-mobile", "?1")
-        .header("sec-ch-ua-platform", "\"Android\"")
-        .header("Sec-Fetch-Site", "cross-site")
-        .header("Sec-Fetch-Mode", "no-cors")
-        .header("Sec-Fetch-Dest", "script")
-
 abstract class ChaoxingSigner(
     val client: ChaoxingHttpRequester,
     val activeId: Long,
@@ -171,6 +119,77 @@ abstract class ChaoxingSigner(
                 .addQueryParameter("atype", "null")
                 .addQueryParameter("sys", "0")
                 .build()
+
+        internal fun Request.Builder.addWebViewDocumentHeaders(
+            userAgent: String,
+            packageName: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header(
+                    "Accept",
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+                )
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Cache-Control", "max-age=0")
+                .header("X-Requested-With", packageName)
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", "none")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-User", "?1")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Upgrade-Insecure-Requests", "1")
+
+        internal fun Request.Builder.addWebViewXhrHeaders(
+            userAgent: String,
+            accept: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header("Accept", accept)
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "cors")
+                .header("Sec-Fetch-Dest", "empty")
+
+        internal fun Request.Builder.addWebViewScriptHeaders(
+            userAgent: String,
+            packageName: String,
+            referer: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header("Accept", "*/*")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Referer", referer)
+                .header("X-Requested-With", packageName)
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", "same-site")
+                .header("Sec-Fetch-Mode", "no-cors")
+                .header("Sec-Fetch-Dest", "script")
+
+        internal fun Request.Builder.addWebViewImageHeaders(
+            userAgent: String,
+            packageName: String,
+            referer: String,
+            site: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*;*/*;q=0.8")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Referer", referer)
+                .header("X-Requested-With", packageName)
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", site)
+                .header("Sec-Fetch-Mode", "no-cors")
+                .header("Sec-Fetch-Dest", "image")
     }
 
     private var storageSignInfo: JSONObject? = baseSignInfo
@@ -185,9 +204,8 @@ abstract class ChaoxingSigner(
         }
         return url(url.newBuilder().query(null).build())
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-            .header("X-Requested-With", "XMLHttpRequest")
             .header("Origin", "https://mobilelearn.chaoxing.com")
-            .addWebViewXhrHeaders(webViewUserAgent, "*/*")
+            .addWebViewXhrHeaders("*/*")
             .post(formBuilder.build())
     }
 
@@ -340,16 +358,37 @@ abstract class ChaoxingSigner(
 
     protected val webViewUserAgent: String
         get() = chaoxingClientInfo.resolveWebviewUserAgent(
-            client.sessionUniqueId,
+            client.sessionDeviceId,
             client.sessionDeviceModel
         )
 
     protected fun Request.Builder.addWebViewDocumentHeaders(): Request.Builder =
         addWebViewDocumentHeaders(webViewUserAgent, chaoxingClientInfo.packageName)
 
+    protected fun Request.Builder.addWebViewXhrHeaders(accept: String): Request.Builder =
+        addWebViewXhrHeaders(webViewUserAgent, accept)
+
+    protected fun Request.Builder.addWebViewScriptHeaders(referer: String): Request.Builder =
+        addWebViewScriptHeaders(
+            webViewUserAgent,
+            chaoxingClientInfo.packageName,
+            referer
+        )
+
+    protected fun Request.Builder.addWebViewImageHeaders(
+        referer: String,
+        site: String
+    ): Request.Builder =
+        addWebViewImageHeaders(
+            webViewUserAgent,
+            chaoxingClientInfo.packageName,
+            referer,
+            site
+        )
+
     protected fun getPreSignUrl(): HttpUrl = buildPreSignUrl()
 
-    protected fun getOriginPreSignUrl(): HttpUrl = buildPreSignUrl().toOriginSignHost()
+    internal fun getOriginPreSignUrl(): HttpUrl = buildPreSignUrl().toOriginSignHost()
 
     private fun buildPreSignUrl(): HttpUrl = URL_PERSIGN.newBuilder()
         .addQueryParameter("courseId", courseId.toString())
@@ -845,27 +884,28 @@ abstract class ChaoxingSigner(
 
     open suspend fun checkCaptchaResult(
         xPosition: Float,
-        dataEntity: ChaoxingCaptchaDataEntity
+        dataEntity: ChaoxingCaptchaDataEntity,
+        coordinatePoints: List<Float>
     ): String? = withContext(Dispatchers.IO) {
+        val targetX = xPosition.toInt().coerceAtLeast(0)
+        val coordinate =
+            coordinatePoints.joinToString(prefix = "[", postfix = "]") { point ->
+                "{\"x\":${point.toInt().coerceIn(0, 280)},\"y\":80}"
+            }
         client.newCall(
             Request.Builder().get().url(
                 URL_CAPTCHA_RESULT.newBuilder()
                     .addQueryParameter("captchaId", dataEntity.captchaId)
                     .addQueryParameter("type", dataEntity.type)
                     .addQueryParameter("token", dataEntity.token)
-                    .addQueryParameter("textClickArr", "[{\"x\":${xPosition.toInt()}}]")
-                    .addQueryParameter("coordinate", "[]")
+                    .addQueryParameter("textClickArr", "[{\"x\":$targetX}]")
+                    .addQueryParameter("coordinate", coordinate)
                     .addQueryParameter("runEnv", "10")
                     .addQueryParameter("version", dataEntity.version)
                     .addQueryParameter("t", "a")
                     .addQueryParameter("iv", dataEntity.iv)
-                    .addQueryParameter("_", System.currentTimeMillis().toString())
                     .build()
-            ).addWebViewScriptHeaders(
-                webViewUserAgent,
-                chaoxingClientInfo.packageName,
-                getOriginPreSignUrl().toString()
-            ).build()
+            ).addWebViewScriptHeaders(getOriginPreSignUrl().toString()).build()
         ).execute().use {
             it.checkResponseThrowException()
             val jsonResult = JSONObject.parseObject(
@@ -890,11 +930,7 @@ abstract class ChaoxingSigner(
                 URL_CAPTCHA_CONF.newBuilder()
                     .addQueryParameter("captchaId", getCaptchaId())
                     .addQueryParameter("_", System.currentTimeMillis().toString()).build()
-            ).addWebViewScriptHeaders(
-                webViewUserAgent,
-                chaoxingClientInfo.packageName,
-                getOriginPreSignUrl().toString()
-            ).build()
+            ).addWebViewScriptHeaders(getOriginPreSignUrl().toString()).build()
         ).execute().use {
             it.checkResponseThrowException()
             return@use JSONObject.parseObject(
@@ -912,11 +948,7 @@ abstract class ChaoxingSigner(
         getCaptchaData(context) {
             client.newCall(
                 Request.Builder().get().url(it)
-                    .addWebViewScriptHeaders(
-                webViewUserAgent,
-                chaoxingClientInfo.packageName,
-                getOriginPreSignUrl().toString()
-            )
+                    .addWebViewScriptHeaders(getOriginPreSignUrl().toString())
                     .build()
             ).execute().use { response ->
                 val jsonResult = JSONObject.parseObject(
@@ -1024,11 +1056,7 @@ abstract class ChaoxingSigner(
                     .addQueryParameter("iv", iv)
                     .addQueryParameter("_", System.currentTimeMillis().toString())
                     .build()
-            ).addWebViewScriptHeaders(
-                webViewUserAgent,
-                chaoxingClientInfo.packageName,
-                getOriginPreSignUrl().toString()
-            ).build()
+            ).addWebViewScriptHeaders(getOriginPreSignUrl().toString()).build()
         ).execute().use {
             it.checkResponseThrowException()
             val jsonResult = JSONObject.parseObject(

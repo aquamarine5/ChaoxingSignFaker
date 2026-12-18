@@ -57,7 +57,7 @@ class ChaoxingHttpClient internal constructor(
     deviceCode: String,
     initialConfiguredFid: Int,
     okHttpClient: OkHttpClient,
-    sessionUniqueId: String,
+    sessionDeviceId: String,
     sessionDeviceModel: String,
 ) : ChaoxingHttpRequester(
     okHttpClient = okHttpClient,
@@ -66,7 +66,7 @@ class ChaoxingHttpClient internal constructor(
     puid = puid,
     deviceCode = deviceCode,
     initialConfiguredFid = initialConfiguredFid,
-    sessionUniqueId = sessionUniqueId,
+    sessionDeviceId = sessionDeviceId,
     sessionDeviceModel = sessionDeviceModel,
 ) {
     suspend fun updateConfiguredFid(context: Context, fid: Int) {
@@ -226,7 +226,7 @@ class ChaoxingHttpClient internal constructor(
             context: Context
         ): ChaoxingHttpClient = withContext(Dispatchers.IO) {
             checkPasswordIllegalThrowException(password)
-            val sessionUniqueId = ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, phoneNumber)
+            val sessionDeviceId = ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, phoneNumber)
             val sessionDeviceModel = ChaoxingDeviceInfoHelper.localDeviceModel()
             val cookieJar: CookieJar = ChaoxingHttpCookieJar()
             val client = OkHttpClient.Builder()
@@ -240,7 +240,7 @@ class ChaoxingHttpClient internal constructor(
                                     .header(
                                         "User-Agent",
                                         chaoxingClientInfo.resolveNativeUserAgent(
-                                            sessionUniqueId,
+                                            sessionDeviceId,
                                             sessionDeviceModel
                                         )
                                     )
@@ -250,7 +250,7 @@ class ChaoxingHttpClient internal constructor(
                     )
                 }
                 .build()
-            login(client, phoneNumber, password, context, uniqueId = sessionUniqueId)
+            login(client, phoneNumber, password, context, deviceId = sessionDeviceId)
             val session = context.chaoxingDataStore.data.first().loginSession
             val (userEntity, puid) = getInfoWithIdentity(client, context, phoneNumber)
             UMengHelper.profileSignIn(puid, userEntity.name, phoneNumber)
@@ -276,7 +276,7 @@ class ChaoxingHttpClient internal constructor(
                     ?: ChaoxingDeviceInfoHelper.getCachedLocalMachineDeviceCode(context),
                 initialConfiguredFid = effectiveConfiguredFid,
                 okHttpClient = client,
-                sessionUniqueId = sessionUniqueId,
+                sessionDeviceId = sessionDeviceId,
                 sessionDeviceModel = sessionDeviceModel,
             ).apply {
                 instance = this
@@ -338,11 +338,11 @@ class ChaoxingHttpClient internal constructor(
                                 runCatching {
                                     ChaoxingDeviceInfoHelper.buildEncryptedDeviceInfo(
                                         context,
-                                        ChaoxingDeviceInfoHelper.getOrRandomUniqueId(
+                                        ChaoxingDeviceInfoHelper.getOrRandomDeviceId(
                                             context,
                                             phoneNumber
                                         ),
-                                        ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(
+                                        ChaoxingDeviceInfoHelper.getOrRandomDeviceBrandAndModel(
                                             context,
                                             phoneNumber
                                         )
@@ -555,12 +555,12 @@ class ChaoxingHttpClient internal constructor(
                     }.build())
                     .build()
 
-                val knownUniqueId =
-                    ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, phoneNumber)
+                val knownDeviceId =
+                    ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, phoneNumber)
                 val knownDeviceModel =
                     ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(context, phoneNumber)
                 val sessionUserAgent =
-                    chaoxingClientInfo.resolveNativeUserAgent(knownUniqueId, knownDeviceModel)
+                    chaoxingClientInfo.resolveNativeUserAgent(knownDeviceId, knownDeviceModel)
                 val tempOkHttpClient =
                     instance!!.okHttpClient.newBuilder()
                         .addInterceptor { chain ->
@@ -592,7 +592,7 @@ class ChaoxingHttpClient internal constructor(
                         phoneNumber,
                         encryptedPassword,
                         getInfo(tempOkHttpClient, context, phoneNumber).name,
-                        uniqueId = knownUniqueId,
+                        deviceId = knownDeviceId,
                         deviceModel = knownDeviceModel,
                     )
                 }
@@ -605,7 +605,7 @@ class ChaoxingHttpClient internal constructor(
             context: Context,
             isSaveToDataStore: Boolean = true,
             isEncryptedPassword: Boolean = false,
-            uniqueId: String? = null
+            deviceId: String? = null
         ): Unit =
             withContext(Dispatchers.IO) {
                 if (!isEncryptedPassword) checkPasswordIllegalThrowException(password)
@@ -665,7 +665,7 @@ class ChaoxingHttpClient internal constructor(
                                 )
                                 .setPassword(encryptedPassword)
                                 .setPhoneNumber(phoneNumber)
-                                .apply { uniqueId?.let { setUniqueId(it) } }
+                                .apply { deviceId?.let { setDeviceId(it) } }
                                 .build()
                         ).build()
                     }

@@ -73,7 +73,7 @@ class ChaoxingPhotoSigner(
         addQueryParameter("clientip", "")
         addQueryParameter(
             "useragent",
-            chaoxingClientInfo.resolveWebviewUserAgent(client.sessionUniqueId, client.sessionDeviceModel)
+            chaoxingClientInfo.resolveWebviewUserAgent(client.sessionDeviceId, client.sessionDeviceModel)
         )
         addQueryParameter("latitude", "-1")
         addQueryParameter("longitude", "-1")

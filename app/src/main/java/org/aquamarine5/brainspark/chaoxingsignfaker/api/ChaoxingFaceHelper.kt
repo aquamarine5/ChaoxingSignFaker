@@ -23,7 +23,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataE
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.StoredData
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
-import org.aquamarine5.brainspark.chaoxingsignfaker.signer.addWebViewXhrHeaders
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkThrowFaceException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.storedData
 import java.io.File
@@ -52,7 +52,7 @@ object ChaoxingFaceHelper {
         withContext(Dispatchers.IO) {
             val clientId = client.userEntity.clientId?.takeIf { it.isNotBlank() }
                 ?: throw ChaoxingFaceSignException("未取得登录时的人脸签到凭据，请刷新账号信息后重试")
-            client.newCall(
+            val request = with(ChaoxingSigner) {
                 Request.Builder().url(
                     URL_CHECK_FACE_RESULT.newBuilder()
                         .addQueryParameter("activeId", activeId.toString())
@@ -64,13 +64,14 @@ object ChaoxingFaceHelper {
                 ).header("Referer", referer)
                     .addWebViewXhrHeaders(
                         chaoxingClientInfo.resolveWebviewUserAgent(
-                            client.sessionUniqueId,
+                            client.sessionDeviceId,
                             client.sessionDeviceModel
                         ),
-                        "application/json, text/javascript, *; q=0.01"
+                        "application/json, text/javascript, */*; q=0.01"
                     )
                     .get().build()
-            ).execute().use { response ->
+            }
+            client.newCall(request).execute().use { response ->
                 response.checkResponseThrowException()
                 val jsonObject = JSONObject.parseObject(response.body.string())
                 val code = jsonObject.getString("code")
@@ -162,9 +163,26 @@ object ChaoxingFaceHelper {
 
         runCatching {
             temporary.delete()
-            okHttpClient.newCall(
-                Request.Builder().get().url(URL_SHARED_IMAGE.format(objectId)).build()
-            )
+            val request = with(ChaoxingSigner) {
+                Request.Builder().get().url(URL_SHARED_IMAGE.format(objectId))
+                    .addWebViewImageHeaders(
+                        chaoxingClientInfo.resolveWebviewUserAgent(
+                            ChaoxingDeviceInfoHelper.getOrRandomDeviceId(
+                                context,
+                                phoneNumber
+                            ),
+                            ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(
+                                context,
+                                phoneNumber
+                            )
+                        ),
+                        chaoxingClientInfo.packageName,
+                        "https://mobilelearn.chaoxing.com/",
+                        "cross-site"
+                    )
+                    .build()
+            }
+            okHttpClient.newCall(request)
                 .execute().use { response ->
                     response.checkResponseThrowException()
                     response.body.byteStream().use { input ->

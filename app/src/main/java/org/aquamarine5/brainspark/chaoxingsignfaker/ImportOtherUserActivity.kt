@@ -98,7 +98,7 @@ class ImportOtherUserActivity : ComponentActivity() {
                         ?.distinct()
                         .orEmpty()
                     val deviceCode = data?.getQueryParameter("dc")?.takeIf { it.isNotEmpty() }
-                    val uniqueId = data?.getQueryParameter("uid")?.takeIf { it.isNotEmpty() }
+                    val deviceId = data?.getQueryParameter("uid")?.takeIf { it.isNotEmpty() }
                     val deviceModel = data?.getQueryParameter("dm")?.takeIf { it.isNotEmpty() }
                     Crossfade(errorTips) {
                         Column(
@@ -137,7 +137,7 @@ class ImportOtherUserActivity : ComponentActivity() {
                                                         name,
                                                         faceObjectIds,
                                                         deviceCode,
-                                                        uniqueId,
+                                                        deviceId,
                                                         deviceModel,
                                                     )
                                                 )

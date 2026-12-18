@@ -21,7 +21,7 @@ data class ChaoxingClientInfo(
     private val isAzeroth: Boolean = false,
     val isCustom: Boolean = false,
 ) {
-    fun resolveNativeUserAgent(uniqueId: String, deviceModel: String): String =
+    fun resolveNativeUserAgent(deviceId: String, deviceModel: String): String =
         if (isCustom) {
             ChaoxingDeviceInfoHelper.overrideDeviceModel(userAgentTemplate, deviceModel)
         } else {
@@ -33,12 +33,12 @@ data class ChaoxingClientInfo(
                 versionName = applicationVersion,
                 versionCode = versionCode,
                 apiVersion = apiVersion,
-                uniqueId = uniqueId,
+                deviceId = deviceId,
                 isAzeroth = isAzeroth
             )
         }
 
-    fun resolveWebviewUserAgent(uniqueId: String, deviceModel: String): String =
+    fun resolveWebviewUserAgent(deviceId: String, deviceModel: String): String =
         if (isCustom) {
             ChaoxingDeviceInfoHelper.overrideDeviceModel(userAgentTemplate, deviceModel)
         } else {
@@ -50,7 +50,7 @@ data class ChaoxingClientInfo(
                 versionName = applicationVersion,
                 versionCode = versionCode,
                 apiVersion = apiVersion,
-                uniqueId = uniqueId,
+                deviceId = deviceId,
                 isAzeroth = isAzeroth
             )
         }

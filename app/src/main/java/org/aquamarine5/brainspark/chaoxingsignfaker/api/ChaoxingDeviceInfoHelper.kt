@@ -36,7 +36,7 @@ object ChaoxingDeviceInfoHelper {
         "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC79d8Ot0hCbxxSISC6x8SCwTBspFSzlLKHJUYqoFNu1TSRaw4hEYkOnvEaL1VyoxV6HXcDrzwYvaFZaZaPQPFnfCHZy5dQwxcmifgSHqS+oKXw40Ys4cVIqnU5d90S7EWSRdBglX489jlqVaNcQSkDx2TYmC+DbAq9FV/BU09ISQIDAQAB"
     private const val RSA_PLAIN_BLOCK_SIZE = 117
     private const val DEVICE_FLAG_INFO_KEY = "QrCbNY@MuK1X8HGw"
-    private val INVALID_UNIQUE_ID_REGEX = Regex("^0{16,64}$")
+    private val INVALID_OAID_REGEX = Regex("^0{16,64}$")
     private const val UA_SCHILD_SALT = $$"ipL$TkeiEmfy1gTXb2XHrdLN0a@7c^vu"
     private const val UA_CHANNEL_KALIMDOR = "@Kalimdor"
     private const val UA_CHANNEL_AZEROTH = "@Azeroth"
@@ -45,11 +45,11 @@ object ChaoxingDeviceInfoHelper {
 
     suspend fun buildEncryptedDeviceInfo(
         context: Context,
-        deviceUniqueId: String,
-        deviceModel: String
+        deviceId: String,
+        deviceModel: Pair<String, String>
     ): String =
         encryptByRsa(
-            serializeDeviceInfo(buildDeviceInfo(context, deviceUniqueId, deviceModel))
+            serializeDeviceInfo(buildDeviceInfo(context, deviceId, deviceModel))
                 .toByteArray(Charsets.UTF_8)
         )
 
@@ -77,7 +77,7 @@ object ChaoxingDeviceInfoHelper {
                 '\n' -> sb.append("\\n")
                 '\r' -> sb.append("\\r")
                 '\t' -> sb.append("\\t")
-                else -> if (ch.code < 0x20 || ch.code >= 0x7f) {
+                else -> if (ch.code !in 0x20..<0x7f) {
                     sb.append("\\u%04x".format(ch.code))
                 } else {
                     sb.append(ch)
@@ -139,15 +139,15 @@ object ChaoxingDeviceInfoHelper {
 
     @SuppressLint("GetInstance")
     suspend fun getLocalMachineDeviceCode(context: Context): String {
-        val uniqueId = getLocalMachineUniqueId(context)
-        if (uniqueId.isEmpty()) return ""
+        val oaid = getLocalMachineOAID(context)
+        if (oaid.isEmpty()) return ""
         val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
         cipher.init(
             Cipher.ENCRYPT_MODE,
             SecretKeySpec(DEVICE_FLAG_INFO_KEY.toByteArray(Charsets.UTF_8), "AES")
         )
         return Base64.encodeToString(
-            cipher.doFinal(uniqueId.toByteArray(Charsets.UTF_8)),
+            cipher.doFinal(oaid.toByteArray(Charsets.UTF_8)),
             Base64.NO_WRAP
         )
     }
@@ -185,22 +185,22 @@ object ChaoxingDeviceInfoHelper {
         return Base64.encodeToString(rawData + rawData, Base64.NO_WRAP)
     }
 
-    private suspend fun getLocalMachineUniqueId(context: Context): String {
-        val uniqueId = runCatching {
+    private suspend fun getLocalMachineOAID(context: Context): String {
+        val oaid = runCatching {
             withTimeout(1.seconds) {
                 suspendCancellableCoroutine { continuation ->
-                    UMConfigure.getOaid(context.applicationContext) { deviceId ->
-                        if (continuation.isActive) continuation.resume(deviceId.orEmpty())
+                    UMConfigure.getOaid(context.applicationContext) { oaid ->
+                        if (continuation.isActive) continuation.resume(oaid.orEmpty())
                     }
                 }
             }
         }.getOrElse {
             return ""
         }
-        return if (uniqueId.isNotBlank() &&
-            !INVALID_UNIQUE_ID_REGEX.matches(uniqueId.replace("-", ""))
+        return if (oaid.isNotBlank() &&
+            !INVALID_OAID_REGEX.matches(oaid.replace("-", ""))
         ) {
-            uniqueId
+            oaid
         } else {
             ""
         }
@@ -208,8 +208,8 @@ object ChaoxingDeviceInfoHelper {
 
     private suspend fun buildDeviceInfo(
         context: Context,
-        deviceUniqueId: String,
-        deviceModel: String
+        deviceId: String,
+        deviceModel: Pair<String, String>
     ): Map<String, Any> {
         val mediaDrmId = ""
         val metrics = context.resources.displayMetrics
@@ -218,19 +218,19 @@ object ChaoxingDeviceInfoHelper {
             "app_name" to chaoxingClientInfo.packageName,
             "app_ver" to chaoxingClientInfo.applicationVersion,
             "mediaDrmId" to mediaDrmId,
-            "cdtype" to deviceModel,
+            "cdtype" to deviceModel.second,
             "os_name" to (Build.VERSION.CODENAME ?: "REL"),
             "os_ver" to (Build.VERSION.RELEASE ?: ""),
             "os_lang" to Locale.getDefault().language,
             "cpu_ar" to Build.SUPPORTED_ABIS.joinToString(","),
             "resolution" to "${metrics.widthPixels}*${metrics.heightPixels}",
-            "brand" to brandForDeviceModel(deviceModel),
+            "brand" to deviceModel.first,
             "hardware" to (Build.HARDWARE ?: ""),
             "board" to (Build.BOARD ?: ""),
             "dpi" to metrics.densityDpi.toString(),
-            "device_id" to deviceUniqueId,
-            "oaid" to getLocalMachineUniqueId(context),
-            "cdid" to mediaDrmId.ifEmpty { deviceUniqueId },
+            "device_id" to deviceId,
+            "oaid" to getLocalMachineOAID(context),
+            "cdid" to mediaDrmId.ifEmpty { deviceId },
             "time_stamp" to System.currentTimeMillis()
         )
     }
@@ -625,33 +625,33 @@ object ChaoxingDeviceInfoHelper {
         else -> Build.BRAND ?: ""
     }
 
-    fun randomUniqueId(): String = UUID.randomUUID().toString().replace("-", "")
+    fun randomDeviceId(): String = UUID.randomUUID().toString().replace("-", "")
 
-    suspend fun getOrRandomUniqueId(context: Context, phoneNumber: String): String {
+    suspend fun getOrRandomDeviceId(context: Context, phoneNumber: String): String {
         val dataStore = context.chaoxingDataStore.data.first()
         val isLoginIdentity = dataStore.loginSession.phoneNumber == phoneNumber
         val index = dataStore.otherUsersList.indexOfFirst { it.phoneNumber == phoneNumber }
-        val storedUniqueId = when {
-            isLoginIdentity -> dataStore.loginSession.uniqueId
-            index >= 0 -> dataStore.getOtherUsers(index).uniqueId
+        val storedDeviceId = when {
+            isLoginIdentity -> dataStore.loginSession.deviceId
+            index >= 0 -> dataStore.getOtherUsers(index).deviceId
             else -> ""
         }
-        if (storedUniqueId.isNotEmpty()) return storedUniqueId
-        val generated = randomUniqueId()
+        if (storedDeviceId.isNotEmpty()) return storedDeviceId
+        val generated = randomDeviceId()
         context.chaoxingDataStore.updateData { current ->
             if (current.loginSession.phoneNumber == phoneNumber) {
-                if (current.loginSession.uniqueId.isNotEmpty()) return@updateData current
+                if (current.loginSession.deviceId.isNotEmpty()) return@updateData current
                 return@updateData current.toBuilder()
-                    .setLoginSession(current.loginSession.toBuilder().setUniqueId(generated))
+                    .setLoginSession(current.loginSession.toBuilder().setDeviceId(generated))
                     .build()
             }
             val currentIndex =
                 current.otherUsersList.indexOfFirst { it.phoneNumber == phoneNumber }
-            if (currentIndex < 0 || current.getOtherUsers(currentIndex).uniqueId.isNotEmpty())
+            if (currentIndex < 0 || current.getOtherUsers(currentIndex).deviceId.isNotEmpty())
                 return@updateData current
             current.toBuilder().setOtherUsers(
                 currentIndex,
-                current.getOtherUsers(currentIndex).toBuilder().setUniqueId(generated)
+                current.getOtherUsers(currentIndex).toBuilder().setDeviceId(generated)
             ).build()
         }
         return generated
@@ -676,6 +676,20 @@ object ChaoxingDeviceInfoHelper {
             ).build()
         }
         return generated
+    }
+
+    suspend fun getOrRandomDeviceBrandAndModel(
+        context: Context,
+        phoneNumber: String
+    ): Pair<String, String> {
+        val deviceModel = getOrRandomDeviceModel(context, phoneNumber)
+        val brand =
+            if (context.chaoxingDataStore.data.first().loginSession.phoneNumber == phoneNumber) {
+                Build.BRAND ?: ""
+            } else {
+                brandForDeviceModel(deviceModel)
+            }
+        return brand to deviceModel
     }
 
     suspend fun getOrRandomDeviceCode(context: Context, phoneNumber: String): String {
@@ -741,14 +755,14 @@ object ChaoxingDeviceInfoHelper {
         versionName: String,
         versionCode: String,
         apiVersion: String,
-        uniqueId: String,
+        deviceId: String,
         isAzeroth: Boolean = false,
         language: String = "zh_CN"
     ): String {
         val channel = if (isAzeroth) UA_CHANNEL_AZEROTH else UA_CHANNEL_KALIMDOR
         val core = "(device:$deviceModel) Language/$language $packageName/" +
                 "ChaoXingStudy_${productId}_${versionName}" +
-                "_android_phone_${versionCode}_$apiVersion ($channel)_$uniqueId"
+                "_android_phone_${versionCode}_$apiVersion ($channel)_$deviceId"
         val suffix = " $core"
         val schild = MessageDigest.getInstance("MD5")
             .digest((suffix + UA_SCHILD_SALT).toByteArray(Charsets.UTF_8))

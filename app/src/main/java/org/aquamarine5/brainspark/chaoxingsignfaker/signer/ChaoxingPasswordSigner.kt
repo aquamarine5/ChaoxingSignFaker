@@ -86,6 +86,8 @@ class ChaoxingPasswordSigner(
         val requestLocation = position?.toRequestLocation()
         val request = Request.Builder().url(
             URL_SIGN_NO_PARAMETER.newBuilder()
+                    .addQueryParameter("name", client.name)
+                    .addQueryParameter("address", requestLocation?.address ?: "")
                     .addQueryParameter("activeId", destination.activeId.toString())
                     .addCourseIdParameter()
                     .addQueryParameter("uid", client.puid.toString())
@@ -98,14 +100,24 @@ class ChaoxingPasswordSigner(
                         "longitude",
                         requestLocation?.longitude?.toString() ?: "-1"
                     )
-                    .addQueryParameter("appType", "15")
                     .addQueryParameter("fid", client.configuredFid.toString())
-                    .addQueryParameter("name", client.name)
+                    .addQueryParameter("appType", "15")
+                    .addQueryParameter("ifTiJiao", "1")
                     .addQueryParameter("signCode", signCode)
-                    .addQueryParameter("deviceCode", client.deviceCode)
-                    .addLocationParameter(requestLocation, false)
-                    .addLocationResultParameter(requestLocation, context)
                     .addValidateQueryParameter(captchaValidate)
+                    .addQueryParameter("deviceCode", client.deviceCode)
+                    .addQueryParameter("vpProbability", "")
+                    .addQueryParameter("vpStrategy", "")
+                    .apply {
+                        if (requestLocation == null) {
+                            addQueryParameter("location", "")
+                            addQueryParameter("locationResult", "")
+                        } else {
+                            addLocationParameter(requestLocation, false)
+                            addLocationResultParameter(requestLocation, context)
+                        }
+                    }
+                    .addFaceRecognitionParameter(null, context, isCourseIdParameterAdded = true)
                     .build()
         ).header(
             "Referer", getOriginPreSignUrl().toString()
