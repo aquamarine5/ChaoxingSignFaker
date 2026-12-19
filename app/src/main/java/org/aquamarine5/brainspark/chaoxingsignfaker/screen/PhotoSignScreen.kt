@@ -113,7 +113,6 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalImageLoader
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
-import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.randomizeStylizeImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
 import kotlin.math.ceil
 import kotlin.math.sqrt
@@ -471,11 +470,11 @@ fun PhotoSignScreen(
                                     context = context,
                                     onSelfSigning = { value ->
                                         runCatching {
-                                            ChaoxingCloudDriveHelper.uploadImage(
+                                            ChaoxingCloudDriveHelper.uploadImageV2(
                                                 ChaoxingHttpClient.instance!!,
-                                                randomizeStylizeImage(value[0])
-                                            ).let { objectId ->
-                                                if (signer.signByImage(objectId)) {
+                                                value[0]
+                                            ).let { uploadedImage ->
+                                                if (signer.signByImage(uploadedImage, context = context)) {
                                                     val resolution =
                                                         suspendCancellableCoroutine { continuation ->
                                                             captchaValidateParams =
@@ -487,8 +486,9 @@ fun PhotoSignScreen(
                                                                 }
                                                         }
                                                     signer.signByImage(
-                                                        objectId,
-                                                        resolution.validate
+                                                        uploadedImage,
+                                                        resolution.validate,
+                                                        context
                                                     )
                                                     return@runCatching ChaoxingSignResult(
                                                         isCaptchaSigning = true,
@@ -521,16 +521,14 @@ fun PhotoSignScreen(
                                                     if (!(isAlwaysForceSign || bypassChecking)) checkSignStatusThrowException(
                                                         context
                                                     )
-                                                    val objectId =
-                                                        ChaoxingCloudDriveHelper.uploadImage(
+                                                    val uploadedImage =
+                                                        ChaoxingCloudDriveHelper.uploadImageV2(
                                                             client,
-                                                            randomizeStylizeImage(
-                                                                value[bitmapIndexList.indexOf(
-                                                                    index + 1
-                                                                )]
-                                                            )
+                                                            value[bitmapIndexList.indexOf(
+                                                                index + 1
+                                                            )]
                                                         )
-                                                    if (signByImage(objectId)) {
+                                                    if (signByImage(uploadedImage, context = context)) {
                                                         val resolution =
                                                             suspendCancellableCoroutine { continuation ->
                                                                 captchaValidateParams =
@@ -543,8 +541,9 @@ fun PhotoSignScreen(
                                                                     }
                                                             }
                                                         this.signByImage(
-                                                            objectId,
-                                                            resolution.validate
+                                                            uploadedImage,
+                                                            resolution.validate,
+                                                            context
                                                         )
                                                         return@runCatching ChaoxingSignResult(
                                                             isCaptchaSigning = true,

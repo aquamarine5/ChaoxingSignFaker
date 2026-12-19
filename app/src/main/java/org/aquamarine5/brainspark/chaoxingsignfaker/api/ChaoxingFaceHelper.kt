@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingFaceRecognitionConfigure
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingFaceRecognitionImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingFaceSignException
@@ -22,11 +23,10 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataE
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.StoredData
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkThrowFaceException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.storedData
 import java.io.File
-import java.security.MessageDigest
-import java.util.TreeMap
 
 object ChaoxingFaceHelper {
     val storedFaceRecognitionImages: StoredData<Context, Map<String, List<ChaoxingFaceRecognitionImage>>> =
@@ -52,7 +52,7 @@ object ChaoxingFaceHelper {
         withContext(Dispatchers.IO) {
             val clientId = client.userEntity.clientId?.takeIf { it.isNotBlank() }
                 ?: throw ChaoxingFaceSignException("未取得登录时的人脸签到凭据，请刷新账号信息后重试")
-            client.newCall(
+            val request = with(ChaoxingSigner) {
                 Request.Builder().url(
                     URL_CHECK_FACE_RESULT.newBuilder()
                         .addQueryParameter("activeId", activeId.toString())
@@ -61,8 +61,17 @@ object ChaoxingFaceHelper {
                             buildFaceResult(clientId, objectId).toJSONString()
                         )
                         .build()
-                ).header("Referer", referer).get().build()
-            ).execute().use { response ->
+                ).header("Referer", referer)
+                    .addWebViewXhrHeaders(
+                        chaoxingClientInfo.resolveWebviewUserAgent(
+                            client.sessionDeviceId,
+                            client.sessionDeviceModel
+                        ),
+                        "application/json, text/javascript, */*; q=0.01"
+                    )
+                    .get().build()
+            }
+            client.newCall(request).execute().use { response ->
                 response.checkResponseThrowException()
                 val jsonObject = JSONObject.parseObject(response.body.string())
                 val code = jsonObject.getString("code")
@@ -106,7 +115,6 @@ object ChaoxingFaceHelper {
             .fluentPut("currentFaceId", objectId)
             .fluentPut("LiveDetectionStatus", 1)
             .fluentPut("collectStatus", 1)
-            .fluentPut("cxtime", cxtime)
             .apply { addSignToken(clientId, fields, cxtime) }
     }
 
@@ -121,25 +129,13 @@ object ChaoxingFaceHelper {
             ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 cid，请刷新账号信息后重试")
         val sc = deviceInfo.getString("sc")?.takeIf { it.isNotBlank() }
             ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 sc，请刷新账号信息后重试")
-        val signedFields = TreeMap<String, String>().apply {
-            putAll(fields)
-            put("cxtime", cxtime)
-            put("cxcid", cxcid)
-        }
-        val raw = buildString {
-            signedFields.forEach { (key, value) ->
-                append(key)
-                append(value)
-            }
-            append(sc)
-        }
         fluentPut("cxcid", cxcid)
-        fluentPut("signToken", md5(raw))
+        fluentPut("cxtime", cxtime)
+        fluentPut(
+            "signToken",
+            ChaoxingDeviceInfoHelper.buildSignToken(cxcid, sc, cxtime, fields)
+        )
     }
-
-    private fun md5(value: String): String =
-        MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
 
     fun getFaceImageFile(context: Context, objectId: String): File {
@@ -167,9 +163,26 @@ object ChaoxingFaceHelper {
 
         runCatching {
             temporary.delete()
-            okHttpClient.newCall(
-                Request.Builder().get().url(URL_SHARED_IMAGE.format(objectId)).build()
-            )
+            val request = with(ChaoxingSigner) {
+                Request.Builder().get().url(URL_SHARED_IMAGE.format(objectId))
+                    .addWebViewImageHeaders(
+                        chaoxingClientInfo.resolveWebviewUserAgent(
+                            ChaoxingDeviceInfoHelper.getOrRandomDeviceId(
+                                context,
+                                phoneNumber
+                            ),
+                            ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(
+                                context,
+                                phoneNumber
+                            )
+                        ),
+                        chaoxingClientInfo.packageName,
+                        "https://mobilelearn.chaoxing.com/",
+                        "cross-site"
+                    )
+                    .build()
+            }
+            okHttpClient.newCall(request)
                 .execute().use { response ->
                     response.checkResponseThrowException()
                     response.body.byteStream().use { input ->
@@ -231,7 +244,7 @@ object ChaoxingFaceHelper {
             (storedFaceRecognitionImages.getValue(context)[phoneNumber]?.size ?: 0) <
                     MAX_FACE_IMAGES
         ) { "最多只能保存$MAX_FACE_IMAGES 张人脸照片" }
-        val objectId = ChaoxingCloudDriveHelper.uploadImage(client, bitmap)
+        val objectId = ChaoxingCloudDriveHelper.uploadImageV2(client, bitmap).objectId
         val image = ChaoxingFaceRecognitionImage.newBuilder()
             .setObjectId(objectId)
             .setUseCount(0)

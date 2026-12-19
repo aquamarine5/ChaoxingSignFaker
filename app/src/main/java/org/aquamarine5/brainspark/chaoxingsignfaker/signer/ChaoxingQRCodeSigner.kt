@@ -20,7 +20,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignE
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeDetailEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeParseResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.QRCodeSignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
@@ -128,7 +128,7 @@ class ChaoxingQRCodeSigner(
     suspend fun sign(
         parseResult: ChaoxingQRCodeParseResult,
         position: ChaoxingLocationSignEntity?,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context,
         captchaValidate: String? = null
     ): Boolean =
@@ -161,23 +161,41 @@ class ChaoxingQRCodeSigner(
                         )
                         .addQueryParameter("uid", client.puid.toString())
                         .addQueryParameter("clientip", "")
-                        .addLocationParameter(requestLocation, false)
+                        .addQueryParameter(
+                            "location",
+                            requestLocation?.let { location ->
+                                JSONObject()
+                                    .fluentPut("result", 1)
+                                    .fluentPut("address", location.address)
+                                    .fluentPut("longitude", location.longitude)
+                                    .fluentPut("latitude", location.latitude)
+                                    .toString()
+                            } ?: ""
+                        )
                         .addQueryParameter("latitude", "-1")
                         .addQueryParameter("longitude", "-1")
                         .addQueryParameter("fid", client.configuredFid.toString())
                         .addQueryParameter("appType", "15")
                         .addQueryParameter("deviceCode", client.deviceCode)
-                        .addQueryParameter("vpProbability", "-1")
+                        .addQueryParameter("vpProbability", "")
                         .addQueryParameter("vpStrategy", "")
                         .addCourseIdParameter()
-                        .addEnc2Parameter(signEnc2)
                         .addValidateQueryParameter(captchaValidate)
-                        .addLocationResultParameter(requestLocation)
                         .addFaceRecognitionParameter(
                             faceInformation,
                             context,
-                            isCourseIdParameterAdded = true
+                            isCourseIdParameterAdded = true,
+                            isIncludeFaceFailConfirmed = false
                         )
+                        .addQueryParameter("faceEncAid", "")
+                        .apply {
+                            if (requestLocation == null) {
+                                addQueryParameter("locationResult", "")
+                            } else {
+                                addLocationResultParameter(requestLocation, context)
+                            }
+                        }
+                        .addQueryParameter("faceFailConfirmed", "0")
                         .build()
             ).header(
                 "Referer", getOriginPreSignUrl().toString()
@@ -193,7 +211,7 @@ class ChaoxingQRCodeSigner(
         parseResult: ChaoxingQRCodeParseResult,
         position: ChaoxingLocationSignEntity?,
         captchaValidate: String,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context
     ) = sign(parseResult, position, faceInformation, context, captchaValidate)
 

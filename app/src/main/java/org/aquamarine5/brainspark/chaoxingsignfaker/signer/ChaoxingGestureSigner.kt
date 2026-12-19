@@ -6,11 +6,13 @@
 
 package org.aquamarine5.brainspark.chaoxingsignfaker.signer
 
+import android.content.Context
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingDeviceInfoHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
@@ -37,7 +39,12 @@ class ChaoxingGestureSigner(
             "https://mobilelearn.chaoxing.com/widget/sign/pcStuSignController/checkSignCode".toHttpUrl()
         private val URL_WEIXIN_PRESIGN =
             "https://mobilewx.chaoxing.com/widget/weixin/sign/stuSignController/preSign".toHttpUrl()
-        private val SIGN_CODE_PATTERN = """id="signCode"\s+value="([^"]+)""".toRegex()
+        private val SIGN_CODE_PATTERN = """id="signCode"[^>]*?value="([^"]+)""".toRegex()
+
+        private fun weChatUserAgent(deviceModel: String): String =
+            ChaoxingDeviceInfoHelper.systemWebViewAgentTemplate()
+                .replace("{model}", deviceModel) +
+                " XWEB/1530000 MicroMessenger/8.0.56.2800(0x2800383D) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
     }
 
     suspend fun getGestureSignCode(): String = withContext(Dispatchers.IO) {
@@ -48,7 +55,7 @@ class ChaoxingGestureSigner(
                     .addQueryParameter("activeId", activeId.toString())
                     .addQueryParameter("puid", client.puid.toString())
                     .build()
-            ).build()
+            ).header("User-Agent", weChatUserAgent(client.sessionDeviceModel)).build()
         ).execute().use {
             it.checkResponseThrowException()
             val signCode = SIGN_CODE_PATTERN.find(it.body.string())?.groupValues?.get(1)
@@ -89,7 +96,8 @@ class ChaoxingGestureSigner(
     suspend fun sign(
         gestureOrderCode: String,
         position: ChaoxingLocationSignEntity? = null,
-        captchaValidate: String? = null
+        captchaValidate: String? = null,
+        context: Context
     ): Boolean = withContext(Dispatchers.IO) {
         if (isOldSignVersion) {
             return@withContext client.newCall(
@@ -104,6 +112,8 @@ class ChaoxingGestureSigner(
         val requestLocation = position?.toRequestLocation()
         val request = Request.Builder().url(
             URL_SIGN_NO_PARAMETER.newBuilder()
+                    .addQueryParameter("name", client.name)
+                    .addQueryParameter("address", requestLocation?.address ?: "")
                     .addQueryParameter("activeId", destination.activeId.toString())
                     .addCourseIdParameter()
                     .addQueryParameter("uid", client.puid.toString())
@@ -116,15 +126,35 @@ class ChaoxingGestureSigner(
                         "longitude",
                         requestLocation?.longitude?.toString() ?: "-1"
                     )
-                    .addQueryParameter("appType", "15")
                     .addQueryParameter("fid", client.configuredFid.toString())
-                    .addQueryParameter("name", client.name)
+                    .addQueryParameter("appType", "15")
+                    .addQueryParameter("ifTiJiao", "1")
                     .addQueryParameter("signCode", gestureOrderCode)
-                    .addQueryParameter("deviceCode", client.deviceCode)
-                    .addLocationParameter(requestLocation, false)
-                    .addLocationResultParameter(requestLocation)
-                    .addEnc2Parameter(signEnc2)
                     .addValidateQueryParameter(captchaValidate)
+                    .addQueryParameter("deviceCode", client.deviceCode)
+                    .addQueryParameter("vpProbability", "")
+                    .addQueryParameter("vpStrategy", "")
+                    .apply {
+                        if (requestLocation == null) {
+                            addQueryParameter("location", "")
+                        } else {
+                            addLocationParameter(requestLocation, false)
+                        }
+                    }
+                    .addFaceRecognitionParameter(
+                        null,
+                        context,
+                        isCourseIdParameterAdded = true,
+                        isIncludeFaceFailConfirmed = false
+                    )
+                    .apply {
+                        if (requestLocation == null) {
+                            addQueryParameter("locationResult", "")
+                        } else {
+                            addLocationResultParameter(requestLocation, context)
+                        }
+                    }
+                    .addQueryParameter("faceFailConfirmed", "0")
                     .build()
         ).header(
             "Referer", getOriginPreSignUrl().toString()
@@ -134,13 +164,14 @@ class ChaoxingGestureSigner(
 
     @Deprecated(
         "Use sign instead",
-        ReplaceWith("sign(gestureOrderCode, position, captchaValidate)")
+        ReplaceWith("sign(gestureOrderCode, position, captchaValidate, context)")
     )
     suspend fun signWithCaptcha(
         gestureOrderCode: String,
         validateValue: String,
-        position: ChaoxingLocationSignEntity? = null
-    ) = sign(gestureOrderCode, position, validateValue)
+        position: ChaoxingLocationSignEntity? = null,
+        context: Context
+    ) = sign(gestureOrderCode, position, validateValue, context)
 
     override val notSignedPageMarkers: List<String> = listOf("传达的手势图案")
 }

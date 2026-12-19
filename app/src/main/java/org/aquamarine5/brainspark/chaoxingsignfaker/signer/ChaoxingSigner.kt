@@ -31,14 +31,16 @@ import okhttp3.Request
 import okhttp3.Response
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCloudDriveHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingCourseHelper
+import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingDeviceInfoHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.toOriginSignHost
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingCaptchaDataEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignActivityStatus
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingQRCodeSigner.QRCodeExpiredException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingAntiCheatFaceDuplicatedUseException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingDeviceCodeDuplicatedSignException
@@ -49,7 +51,6 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.randomizeStylizeImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
-import java.util.Locale
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
@@ -69,8 +70,10 @@ abstract class ChaoxingSigner(
             "https://data-xxt.aichaoxing.com/newsign/preSign".toHttpUrl()
         val URL_SIGN_INFO =
             "https://mobilelearn.chaoxing.com/v2/apis/active/getPPTActiveInfo".toHttpUrl()
+        @Deprecated("analysis is no longer used in the preSign page")
         val URL_ANALYSIS =
             "https://mobilelearn.chaoxing.com/pptSign/analysis?vs=1&DB_STRATEGY=RANDOM".toHttpUrl()
+        @Deprecated("analysis is no longer used in the preSign page")
         val URL_AFTER_ANALYSIS2 =
             "https://mobilelearn.chaoxing.com/pptSign/analysis2?DB_STRATEGY=RANDOM".toHttpUrl()
         val URL_PRESIGN_OLD =
@@ -85,8 +88,9 @@ abstract class ChaoxingSigner(
             "https://captcha.chaoxing.com/captcha/get/verification/image".toHttpUrl()
         val URL_SIGN_DETAIL =
             "https://mobilelearn.chaoxing.com/newsign/signDetail".toHttpUrl()
+        @Deprecated("Use URL_SIGN_NO_PARAMETER instead")
         val URL_SIGN =
-            "https://mobilelearn.chaoxing.com/pptSign/stuSignajax?&clientip=&appType=15&ifTiJiao=1&vpProbability=-1&vpStrategy=".toHttpUrl()
+            "https://mobilelearn.chaoxing.com/pptSign/stuSignajax?&clientip=&appType=15&ifTiJiao=1&vpProbability=&vpStrategy=".toHttpUrl()
         val URL_SIGN_NO_PARAMETER =
             "https://mobilelearn.chaoxing.com/pptSign/stuSignajax".toHttpUrl()
         private val SIGNED_STATUSES = setOf(1, 2, 3, 9)
@@ -115,6 +119,77 @@ abstract class ChaoxingSigner(
                 .addQueryParameter("atype", "null")
                 .addQueryParameter("sys", "0")
                 .build()
+
+        internal fun Request.Builder.addWebViewDocumentHeaders(
+            userAgent: String,
+            packageName: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header(
+                    "Accept",
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+                )
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Cache-Control", "max-age=0")
+                .header("X-Requested-With", packageName)
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", "none")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-User", "?1")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Upgrade-Insecure-Requests", "1")
+
+        internal fun Request.Builder.addWebViewXhrHeaders(
+            userAgent: String,
+            accept: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header("Accept", accept)
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Sec-Fetch-Mode", "cors")
+                .header("Sec-Fetch-Dest", "empty")
+
+        internal fun Request.Builder.addWebViewScriptHeaders(
+            userAgent: String,
+            packageName: String,
+            referer: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header("Accept", "*/*")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Referer", referer)
+                .header("X-Requested-With", packageName)
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", "same-site")
+                .header("Sec-Fetch-Mode", "no-cors")
+                .header("Sec-Fetch-Dest", "script")
+
+        internal fun Request.Builder.addWebViewImageHeaders(
+            userAgent: String,
+            packageName: String,
+            referer: String,
+            site: String
+        ): Request.Builder =
+            header("User-Agent", userAgent)
+                .header("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*;*/*;q=0.8")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Referer", referer)
+                .header("X-Requested-With", packageName)
+                .header("sec-ch-ua", "\"Android WebView\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"")
+                .header("sec-ch-ua-mobile", "?1")
+                .header("sec-ch-ua-platform", "\"Android\"")
+                .header("Sec-Fetch-Site", site)
+                .header("Sec-Fetch-Mode", "no-cors")
+                .header("Sec-Fetch-Dest", "image")
     }
 
     private var storageSignInfo: JSONObject? = baseSignInfo
@@ -129,15 +204,15 @@ abstract class ChaoxingSigner(
         }
         return url(url.newBuilder().query(null).build())
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-            .header("X-Requested-With", "XMLHttpRequest")
             .header("Origin", "https://mobilelearn.chaoxing.com")
+            .addWebViewXhrHeaders("*/*")
             .post(formBuilder.build())
     }
 
     protected open suspend fun tryResendWhenSignFailed(
         request: Request,
         captchaValidate: String?,
-        faceInformation: ChaoxingUploadedFaceInformation?,
+        faceInformation: ChaoxingUploadedImage?,
         context: Context?,
         position: ChaoxingLocationSignEntity?
     ): Boolean? {
@@ -160,18 +235,17 @@ abstract class ChaoxingSigner(
         val bodyBuilder = FormBody.Builder()
         for (index in 0 until originalBody.size) {
             val name = originalBody.name(index)
-            if (name != "validate" && name != "enc2") {
+            if (name != "validate") {
                 bodyBuilder.add(name, originalBody.value(index))
             }
         }
         bodyBuilder.add("validate", captchaValidate)
-        signEnc2?.let { bodyBuilder.add("enc2", it) }
         return resendWithForm(request, bodyBuilder.build(), position)
     }
 
     protected open suspend fun tryResendWithRestylizeFaceImage(
         request: Request,
-        faceInformation: ChaoxingUploadedFaceInformation?,
+        faceInformation: ChaoxingUploadedImage?,
         context: Context?,
         position: ChaoxingLocationSignEntity?
     ): Boolean? {
@@ -183,7 +257,8 @@ abstract class ChaoxingSigner(
             if (sourceImage !== faceInformation.originalImage && !sourceImage.isRecycled) {
                 sourceImage.recycle()
             }
-            val newObjectId = ChaoxingCloudDriveHelper.uploadImage(client, restylizedImage)
+            val newObjectId =
+                ChaoxingCloudDriveHelper.uploadImageV2(client, restylizedImage).objectId
             restylizedImage.recycle()
             val (newFaceEnc, newFaceCode) = getFaceEncAndCode(newObjectId, context)
             val bodyBuilder = FormBody.Builder()
@@ -233,7 +308,7 @@ abstract class ChaoxingSigner(
     }
 
     protected suspend fun resolveRestyleSourceImage(
-        faceInformation: ChaoxingUploadedFaceInformation,
+        faceInformation: ChaoxingUploadedImage,
         context: Context
     ): Bitmap {
         val storedImages = ChaoxingFaceHelper.storedFaceRecognitionImages.getValue(context)[
@@ -266,7 +341,7 @@ abstract class ChaoxingSigner(
     protected suspend fun executeSignRequest(
         request: Request,
         captchaValidate: String?,
-        faceInformation: ChaoxingUploadedFaceInformation?,
+        faceInformation: ChaoxingUploadedImage?,
         context: Context?,
         position: ChaoxingLocationSignEntity? = null
     ): Boolean = runCatching {
@@ -281,9 +356,39 @@ abstract class ChaoxingSigner(
             ?: throw throwable
     }
 
+    protected val webViewUserAgent: String
+        get() = chaoxingClientInfo.resolveWebviewUserAgent(
+            client.sessionDeviceId,
+            client.sessionDeviceModel
+        )
+
+    protected fun Request.Builder.addWebViewDocumentHeaders(): Request.Builder =
+        addWebViewDocumentHeaders(webViewUserAgent, chaoxingClientInfo.packageName)
+
+    protected fun Request.Builder.addWebViewXhrHeaders(accept: String): Request.Builder =
+        addWebViewXhrHeaders(webViewUserAgent, accept)
+
+    protected fun Request.Builder.addWebViewScriptHeaders(referer: String): Request.Builder =
+        addWebViewScriptHeaders(
+            webViewUserAgent,
+            chaoxingClientInfo.packageName,
+            referer
+        )
+
+    protected fun Request.Builder.addWebViewImageHeaders(
+        referer: String,
+        site: String
+    ): Request.Builder =
+        addWebViewImageHeaders(
+            webViewUserAgent,
+            chaoxingClientInfo.packageName,
+            referer,
+            site
+        )
+
     protected fun getPreSignUrl(): HttpUrl = buildPreSignUrl()
 
-    protected fun getOriginPreSignUrl(): HttpUrl = buildPreSignUrl().toOriginSignHost()
+    internal fun getOriginPreSignUrl(): HttpUrl = buildPreSignUrl().toOriginSignHost()
 
     private fun buildPreSignUrl(): HttpUrl = URL_PERSIGN.newBuilder()
         .addQueryParameter("courseId", courseId.toString())
@@ -295,6 +400,7 @@ abstract class ChaoxingSigner(
         .addQueryParameter("appType", "15")
         .addQueryParameter("uid", client.puid.toString())
         .addQueryParameter("isTeacherViewOpen", "0")
+        .addQueryParameter("ut", "s")
         .build()
 
     protected fun buildOldSignUrlBuilder(): HttpUrl.Builder = URL_SIGN_OLD.newBuilder()
@@ -306,10 +412,7 @@ abstract class ChaoxingSigner(
             if (classId > 0) addQueryParameter("classId", classId.toString())
         }
 
-    var signEnc2: String? = null
-        protected set
-
-    private var cachedFaceClient: ChaoxingHttpClient? = client as? ChaoxingHttpClient
+    private var cachedSigningClient: ChaoxingHttpClient? = client as? ChaoxingHttpClient
 
     class SignExpiredException(throwable: Throwable? = null) :
         ChaoxingParseDataException("签到已截止", throwable)
@@ -326,6 +429,7 @@ abstract class ChaoxingSigner(
     class PredictedAlreadySignedException(throwable: Throwable? = null) :
         ChaoxingParseDataException("重复签到", throwable)
 
+    @Deprecated("Use getCaptchaImageV2 instead")
     class CaptchaTimeoutException(throwable: Throwable? = null) :
         ChaoxingParseDataException("获取验证码信息超时", throwable)
 
@@ -418,12 +522,11 @@ abstract class ChaoxingSigner(
 
     open suspend fun preSign(context: Context): ChaoxingSignActivityStatus =
         withContext(Dispatchers.IO) {
-            signEnc2 = null
             val response = requestPreSign()
             if (response.code == HTTP_CODE_FORBIDDEN) {
                 response.close()
                 if (!client.reLogin(context)) throw ChaoxingUserSessionOutdatedException()
-                cachedFaceClient = null
+                cachedSigningClient = null
                 val retried = requestPreSign()
                 if (retried.code == HTTP_CODE_FORBIDDEN) {
                     retried.close()
@@ -439,6 +542,7 @@ abstract class ChaoxingSigner(
                 Request.Builder().get().url(
                     buildOldPreSignUrl(activeId, chatId, client.puid, classId, courseId)
                 )
+                    .addWebViewDocumentHeaders()
                     .build()
             ).execute()
         else
@@ -447,7 +551,10 @@ abstract class ChaoxingSigner(
                     FormBody.Builder().addEncoded("ext", extContent).build()
                 ).url(
                     getPreSignUrl()
-                ).build()
+                )
+                    .addWebViewDocumentHeaders()
+                    .header("Origin", "null")
+                    .build()
             ).execute()
 
     private suspend fun handlePreSignResponse(
@@ -487,6 +594,7 @@ abstract class ChaoxingSigner(
     }
 
     @Deprecated("analysis and analysis2 are no longer used in the preSign page.")
+    @Suppress("DEPRECATION")
     open suspend fun postAfterAnalysis(code: String) = withContext(Dispatchers.IO) {
         client.newCall(
             Request.Builder().get().url(
@@ -500,8 +608,8 @@ abstract class ChaoxingSigner(
 
     protected fun ChaoxingLocationSignEntity.toRequestLocation(): ChaoxingLocationSignEntity =
         copy(
-            latitude = "%.6f".format(Locale.US, randomizedLatitude).toDouble(),
-            longitude = "%.6f".format(Locale.US, randomizedLongitude).toDouble()
+            latitude = randomizedLatitude,
+            longitude = randomizedLongitude
         )
 
     private fun HttpUrl.Builder.addLocationDataParameter(
@@ -527,7 +635,7 @@ abstract class ChaoxingSigner(
                             "mockData",
                             JSONObject()
                                 .fluentPut("strategy", 0)
-                                .fluentPut("probability", -1)
+                                .fluentPut("probability", 0)
                         )
                     }
                 }
@@ -543,20 +651,67 @@ abstract class ChaoxingSigner(
         return addLocationDataParameter(position ?: return this, "location", isMockData)
     }
 
-    protected open fun HttpUrl.Builder.addLocationResultParameter(
-        position: ChaoxingLocationSignEntity?
+    private suspend fun buildLocationResult(
+        position: ChaoxingLocationSignEntity,
+        context: Context
+    ): String {
+        val credentials = getSigningCredentials(context)
+        val cxtime = System.currentTimeMillis().toString()
+        val encryptedFields = mapOf(
+            "latitude" to position.latitude.toString(),
+            "longitude" to position.longitude.toString(),
+            "probability" to "0"
+        )
+        val signToken = ChaoxingDeviceInfoHelper.buildSignToken(
+            credentials.first,
+            credentials.second,
+            cxtime,
+            encryptedFields
+        )
+        val encryptedDataMap = JSONObject()
+            .fluentPut("latitude", encryptedFields.getValue("latitude"))
+            .fluentPut("longitude", encryptedFields.getValue("longitude"))
+            .fluentPut("probability", encryptedFields.getValue("probability"))
+            .fluentPut("cxtime", cxtime)
+            .fluentPut("cxcid", credentials.first)
+        val signData = JSONObject()
+            .fluentPut("latitude", position.latitude)
+            .fluentPut("longitude", position.longitude)
+            .fluentPut("address", position.address)
+            .toString()
+        return JSONObject()
+            .fluentPut("result", 1)
+            .fluentPut("latitude", position.latitude)
+            .fluentPut("longitude", position.longitude)
+            .fluentPut(
+                "mockData",
+                JSONObject()
+                    .fluentPut("strategy", 0)
+                    .fluentPut("probability", 0)
+            )
+            .fluentPut("locType", 161)
+            .fluentPut("address", position.address)
+            .fluentPut("cxcid", credentials.first)
+            .fluentPut("cxtime", cxtime)
+            .fluentPut("signToken", signToken)
+            .fluentPut("encryptedDataMap", encryptedDataMap)
+            .fluentPut("signConfig", buildSignConfig(credentials, signData, false))
+            .toString()
+    }
+
+    protected open suspend fun HttpUrl.Builder.addLocationResultParameter(
+        position: ChaoxingLocationSignEntity?,
+        context: Context
     ): HttpUrl.Builder {
-        return addLocationDataParameter(position ?: return this, "locationResult", true)
+        addQueryParameter(
+            "locationResult",
+            buildLocationResult(position ?: return this, context)
+        )
+        return this
     }
 
     protected open fun HttpUrl.Builder.addCourseIdParameter(): HttpUrl.Builder {
         addQueryParameter("courseId", courseId.toString())
-        return this
-    }
-
-    protected open fun HttpUrl.Builder.addEnc2Parameter(enc2: String?): HttpUrl.Builder {
-        if (enc2 == null) return this
-        addQueryParameter("enc2", enc2)
         return this
     }
 
@@ -567,39 +722,81 @@ abstract class ChaoxingSigner(
         return this
     }
 
-    private suspend fun getFaceSigningClient(context: Context): ChaoxingHttpClient {
-        val faceSigningClient = cachedFaceClient ?: client.toChaoxingHttpClient(context).also {
-            cachedFaceClient = it
+    private suspend fun getSigningClient(context: Context): ChaoxingHttpClient {
+        val signingClient = cachedSigningClient ?: client.toChaoxingHttpClient(context).also {
+            cachedSigningClient = it
         }
-        requirePredictable(faceSigningClient.puid == client.puid) {
-            "人脸签到凭据所属账号不一致，请刷新账号信息"
+        requirePredictable(signingClient.puid == client.puid) {
+            "签到凭据所属账号不一致，请刷新账号信息"
         }
-        return faceSigningClient
+        return signingClient
+    }
+
+    protected suspend fun getSigningCredentials(context: Context): Pair<String, String> {
+        val clientId = getSigningClient(context).userEntity.clientId
+            ?.takeIf { it.isNotBlank() }
+        requirePredictable(clientId != null) { "未取得签到环境凭据，请刷新账号信息后重试" }
+        val deviceInfo = ChaoxingDeviceInfoHelper.decryptClientId(clientId)
+        requirePredictable(deviceInfo != null) { "无法解析签到环境凭据，请刷新账号信息后重试" }
+        val cxcid = deviceInfo.getString("cid")?.takeIf { it.isNotBlank() }
+        requirePredictable(cxcid != null) { "签到环境凭据缺少 cid，请刷新账号信息后重试" }
+        val sc = deviceInfo.getString("sc")?.takeIf { it.isNotBlank() }
+        requirePredictable(sc != null) { "签到环境凭据缺少 sc，请刷新账号信息后重试" }
+        return cxcid to sc
+    }
+
+    protected fun buildSignConfig(
+        credentials: Pair<String, String>,
+        signedData: String,
+        isIncludeData: Boolean
+    ): JSONObject {
+        val cxtime = System.currentTimeMillis().toString()
+        val signToken = ChaoxingDeviceInfoHelper.buildSignToken(
+            credentials.first,
+            credentials.second,
+            cxtime,
+            mapOf("data" to signedData)
+        )
+        return JSONObject().apply {
+            fluentPut("signToken", signToken)
+            if (isIncludeData) fluentPut("data", signedData)
+            fluentPut("cxcid", credentials.first)
+            fluentPut("cxtime", cxtime)
+        }
     }
 
     private suspend fun getFaceEncAndCode(
         faceObjectId: String,
         context: Context
     ): Pair<String, String?> = ChaoxingFaceHelper.checkFaceResultAndGetEnc(
-        getFaceSigningClient(context),
+        getSigningClient(context),
         faceObjectId,
         activeId,
         getOriginPreSignUrl().toString()
     )
 
     protected open suspend fun HttpUrl.Builder.addFaceRecognitionParameter(
-        faceInformation: ChaoxingUploadedFaceInformation?,
+        faceInformation: ChaoxingUploadedImage?,
         context: Context,
-        isCourseIdParameterAdded: Boolean = false
+        isCourseIdParameterAdded: Boolean = false,
+        isIncludeFaceFailConfirmed: Boolean = true
     ): HttpUrl.Builder {
-        if (faceInformation == null) return this
+        if (faceInformation == null) {
+            addQueryParameter("currentFaceId", "")
+            addQueryParameter("ifCFP", "0")
+            if (!isCourseIdParameterAdded) addCourseIdParameter()
+            addQueryParameter("faceEnc", "")
+            addQueryParameter("faceCode", "")
+            if (isIncludeFaceFailConfirmed) addQueryParameter("faceFailConfirmed", "0")
+            return this
+        }
         addQueryParameter("currentFaceId", faceInformation.objectId)
         addQueryParameter("ifCFP", "0")
         if (!isCourseIdParameterAdded) addCourseIdParameter()
         val (faceEnc, faceCode) = getFaceEncAndCode(faceInformation.objectId, context)
         addQueryParameter("faceEnc", faceEnc)
-        if (!faceCode.isNullOrBlank()) addQueryParameter("faceCode", faceCode)
-        addQueryParameter("faceFailConfirmed", "0")
+        addQueryParameter("faceCode", faceCode.orEmpty())
+        if (isIncludeFaceFailConfirmed) addQueryParameter("faceFailConfirmed", "0")
         return this
     }
 
@@ -619,7 +816,6 @@ abstract class ChaoxingSigner(
         if (result == "签到失败，请重新扫描。")
             throw QRCodeExpiredException()
         if (result.startsWith("checkFace_")) {
-            signEnc2 = result.removePrefix("checkFace_").ifBlank { null }
             throw ChaoxingParseDataException(result, data = result)
         }
         if (result.startsWith("errorLocation")) {
@@ -644,7 +840,6 @@ abstract class ChaoxingSigner(
             if (isCaptchaSubmitted) {
                 throw CaptchaCheckException("验证码凭据未被接受，请重新验证")
             }
-            signEnc2 = result.removePrefix("validate_").takeIf { it != result }?.ifBlank { null }
             return true
         }
         if (result.startsWith("faceFail_")) {
@@ -692,23 +887,21 @@ abstract class ChaoxingSigner(
         xPosition: Float,
         dataEntity: ChaoxingCaptchaDataEntity
     ): String? = withContext(Dispatchers.IO) {
+        val targetX = xPosition.toInt().coerceAtLeast(0)
         client.newCall(
             Request.Builder().get().url(
                 URL_CAPTCHA_RESULT.newBuilder()
                     .addQueryParameter("captchaId", dataEntity.captchaId)
                     .addQueryParameter("type", dataEntity.type)
                     .addQueryParameter("token", dataEntity.token)
-                    .addQueryParameter("textClickArr", "[{\"x\":${xPosition.toInt()}}]")
+                    .addQueryParameter("textClickArr", "[{\"x\":$targetX}]")
                     .addQueryParameter("coordinate", "[]")
                     .addQueryParameter("runEnv", "10")
                     .addQueryParameter("version", dataEntity.version)
                     .addQueryParameter("t", "a")
                     .addQueryParameter("iv", dataEntity.iv)
-                    .addQueryParameter("_", System.currentTimeMillis().toString())
                     .build()
-            ).header(
-                "Referer", getOriginPreSignUrl().toString()
-            ).build()
+            ).addWebViewScriptHeaders(getOriginPreSignUrl().toString()).build()
         ).execute().use {
             it.checkResponseThrowException()
             val jsonResult = JSONObject.parseObject(
@@ -733,7 +926,7 @@ abstract class ChaoxingSigner(
                 URL_CAPTCHA_CONF.newBuilder()
                     .addQueryParameter("captchaId", getCaptchaId())
                     .addQueryParameter("_", System.currentTimeMillis().toString()).build()
-            ).build()
+            ).addWebViewScriptHeaders(getOriginPreSignUrl().toString()).build()
         ).execute().use {
             it.checkResponseThrowException()
             return@use JSONObject.parseObject(
@@ -750,9 +943,9 @@ abstract class ChaoxingSigner(
     ) {
         getCaptchaData(context) {
             client.newCall(
-                Request.Builder().get().url(it).header(
-                    "Referer", getOriginPreSignUrl().toString()
-                ).build()
+                Request.Builder().get().url(it)
+                    .addWebViewScriptHeaders(getOriginPreSignUrl().toString())
+                    .build()
             ).execute().use { response ->
                 val jsonResult = JSONObject.parseObject(
                     response.body.string().replace("cx_captcha_function(", "").replace(")", "")
@@ -776,6 +969,7 @@ abstract class ChaoxingSigner(
         }
     }
 
+    @Suppress("Deprecation")
     @Deprecated("Use getCaptchaImageV2 instead", ReplaceWith("getCaptchaImageV2()"))
     @SuppressLint("SetJavaScriptEnabled")
     open suspend fun getCaptchaData(
@@ -785,6 +979,7 @@ abstract class ChaoxingSigner(
         getCaptchaConf()
         var webview: WebView? = WebView(context).apply {
             settings.javaScriptEnabled = true
+            settings.userAgentString = webViewUserAgent
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -857,7 +1052,7 @@ abstract class ChaoxingSigner(
                     .addQueryParameter("iv", iv)
                     .addQueryParameter("_", System.currentTimeMillis().toString())
                     .build()
-            ).build()
+            ).addWebViewScriptHeaders(getOriginPreSignUrl().toString()).build()
         ).execute().use {
             it.checkResponseThrowException()
             val jsonResult = JSONObject.parseObject(

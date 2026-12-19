@@ -6,6 +6,7 @@
 
 package org.aquamarine5.brainspark.chaoxingsignfaker.signer
 
+import android.content.Context
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,7 +70,8 @@ class ChaoxingPasswordSigner(
     suspend fun sign(
         signCode: String,
         position: ChaoxingLocationSignEntity? = null,
-        captchaValidate: String? = null
+        captchaValidate: String? = null,
+        context: Context
     ): Boolean = withContext(Dispatchers.IO) {
         if (isOldSignVersion) {
             return@withContext client.newCall(
@@ -84,6 +86,8 @@ class ChaoxingPasswordSigner(
         val requestLocation = position?.toRequestLocation()
         val request = Request.Builder().url(
             URL_SIGN_NO_PARAMETER.newBuilder()
+                    .addQueryParameter("name", client.name)
+                    .addQueryParameter("address", requestLocation?.address ?: "")
                     .addQueryParameter("activeId", destination.activeId.toString())
                     .addCourseIdParameter()
                     .addQueryParameter("uid", client.puid.toString())
@@ -96,15 +100,35 @@ class ChaoxingPasswordSigner(
                         "longitude",
                         requestLocation?.longitude?.toString() ?: "-1"
                     )
-                    .addQueryParameter("appType", "15")
                     .addQueryParameter("fid", client.configuredFid.toString())
-                    .addQueryParameter("name", client.name)
+                    .addQueryParameter("appType", "15")
+                    .addQueryParameter("ifTiJiao", "1")
                     .addQueryParameter("signCode", signCode)
-                    .addQueryParameter("deviceCode", client.deviceCode)
-                    .addLocationParameter(requestLocation, false)
-                    .addLocationResultParameter(requestLocation)
-                    .addEnc2Parameter(signEnc2)
                     .addValidateQueryParameter(captchaValidate)
+                    .addQueryParameter("deviceCode", client.deviceCode)
+                    .addQueryParameter("vpProbability", "")
+                    .addQueryParameter("vpStrategy", "")
+                    .apply {
+                        if (requestLocation == null) {
+                            addQueryParameter("location", "")
+                        } else {
+                            addLocationParameter(requestLocation, false)
+                        }
+                    }
+                    .addFaceRecognitionParameter(
+                        null,
+                        context,
+                        isCourseIdParameterAdded = true,
+                        isIncludeFaceFailConfirmed = false
+                    )
+                    .apply {
+                        if (requestLocation == null) {
+                            addQueryParameter("locationResult", "")
+                        } else {
+                            addLocationResultParameter(requestLocation, context)
+                        }
+                    }
+                    .addQueryParameter("faceFailConfirmed", "0")
                     .build()
         ).header(
             "Referer", getOriginPreSignUrl().toString()
@@ -112,12 +136,13 @@ class ChaoxingPasswordSigner(
         executeSignRequest(request, captchaValidate, null, null, position)
     }
 
-    @Deprecated("Use sign instead", ReplaceWith("sign(signCode, position, captchaValidate)"))
+    @Deprecated("Use sign instead", ReplaceWith("sign(signCode, position, captchaValidate, context)"))
     suspend fun signWithCaptcha(
         signCode: String,
         validateValue: String,
-        position: ChaoxingLocationSignEntity? = null
-    ) = sign(signCode, position, validateValue)
+        position: ChaoxingLocationSignEntity? = null,
+        context: Context
+    ) = sign(signCode, position, validateValue, context)
 
     override val notSignedPageMarkers: List<String> = listOf("输入发起者设置的签到码完成签到")
 }
