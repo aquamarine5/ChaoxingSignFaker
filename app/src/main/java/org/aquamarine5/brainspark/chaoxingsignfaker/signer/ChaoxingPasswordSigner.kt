@@ -111,13 +111,24 @@ class ChaoxingPasswordSigner(
                     .apply {
                         if (requestLocation == null) {
                             addQueryParameter("location", "")
-                            addQueryParameter("locationResult", "")
                         } else {
                             addLocationParameter(requestLocation, false)
+                        }
+                    }
+                    .addFaceRecognitionParameter(
+                        null,
+                        context,
+                        isCourseIdParameterAdded = true,
+                        isIncludeFaceFailConfirmed = false
+                    )
+                    .apply {
+                        if (requestLocation == null) {
+                            addQueryParameter("locationResult", "")
+                        } else {
                             addLocationResultParameter(requestLocation, context)
                         }
                     }
-                    .addFaceRecognitionParameter(null, context, isCourseIdParameterAdded = true)
+                    .addQueryParameter("faceFailConfirmed", "0")
                     .build()
         ).header(
             "Referer", getOriginPreSignUrl().toString()

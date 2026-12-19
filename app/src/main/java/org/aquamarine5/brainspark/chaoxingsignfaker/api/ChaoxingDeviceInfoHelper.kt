@@ -765,7 +765,7 @@ object ChaoxingDeviceInfoHelper {
                 "_android_phone_${versionCode}_$apiVersion ($channel)_$deviceId"
         val suffix = " $core"
         val schild = MessageDigest.getInstance("MD5")
-            .digest((suffix + UA_SCHILD_SALT).toByteArray(Charsets.UTF_8))
+            .digest(("(schild:$UA_SCHILD_SALT)$suffix").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         return "$httpAgent (schild:$schild)$suffix"
     }

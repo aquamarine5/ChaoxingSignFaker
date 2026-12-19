@@ -192,7 +192,7 @@ object ChaoxingCloudDriveHelper {
                         type = "jpg",
                         size = bytes.size.toLong(),
                         resid = dataObject.getString("resid"),
-                        thumbnail = dataObject.getString("thumbnail")
+                        previewUrl = dataObject.getString("previewUrl")
                     )
                 }
             }

@@ -110,11 +110,12 @@ class ChaoxingPhotoSigner(
             .fluentPut("objectid", uploadedImage.objectId)
             .fluentPut("width", uploadedImage.width)
             .fluentPut("height", uploadedImage.height)
-            .fluentPut("type", type)
+        uploadedImage.resid?.takeIf { it.isNotBlank() }?.let { file.fluentPut("resid", it) }
+        file.fluentPut("type", type)
             .fluentPut("size", uploadedImage.size)
             .fluentPut("isMirror", 0)
-        uploadedImage.resid?.takeIf { it.isNotBlank() }?.let { file.fluentPut("resid", it) }
-        uploadedImage.thumbnail?.takeIf { it.isNotBlank() }?.let { file.fluentPut("thumbnail", it) }
+        uploadedImage.previewUrl?.takeIf { it.isNotBlank() }
+            ?.let { file.fluentPut("imageUrl", it) }
         val files = JSONArray(listOf(file))
         return JSONObject()
             .fluentPut("camera", 5)

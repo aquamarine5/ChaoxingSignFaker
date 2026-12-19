@@ -181,6 +181,13 @@ class ChaoxingQRCodeSigner(
                         .addQueryParameter("vpStrategy", "")
                         .addCourseIdParameter()
                         .addValidateQueryParameter(captchaValidate)
+                        .addFaceRecognitionParameter(
+                            faceInformation,
+                            context,
+                            isCourseIdParameterAdded = true,
+                            isIncludeFaceFailConfirmed = false
+                        )
+                        .addQueryParameter("faceEncAid", "")
                         .apply {
                             if (requestLocation == null) {
                                 addQueryParameter("locationResult", "")
@@ -188,12 +195,7 @@ class ChaoxingQRCodeSigner(
                                 addLocationResultParameter(requestLocation, context)
                             }
                         }
-                        .addFaceRecognitionParameter(
-                            faceInformation,
-                            context,
-                            isCourseIdParameterAdded = true
-                        )
-                        .addQueryParameter("faceEncAid", "")
+                        .addQueryParameter("faceFailConfirmed", "0")
                         .build()
             ).header(
                 "Referer", getOriginPreSignUrl().toString()
