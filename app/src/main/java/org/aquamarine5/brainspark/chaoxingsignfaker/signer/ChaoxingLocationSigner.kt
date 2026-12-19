@@ -99,12 +99,14 @@ class ChaoxingLocationSigner(
                         .addQueryParameter("deviceCode", client.deviceCode)
                         .addQueryParameter("vpProbability", "")
                         .addQueryParameter("vpStrategy", "")
-                        .addLocationResultParameter(requestLocation, context)
                         .addFaceRecognitionParameter(
                             faceInformation,
                             context,
-                            isCourseIdParameterAdded = true
+                            isCourseIdParameterAdded = true,
+                            isIncludeFaceFailConfirmed = false
                         )
+                        .addLocationResultParameter(requestLocation, context)
+                        .addQueryParameter("faceFailConfirmed", "0")
                         .build()
             ).header(
                 "Referer", getOriginPreSignUrl().toString()

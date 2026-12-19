@@ -778,7 +778,8 @@ abstract class ChaoxingSigner(
     protected open suspend fun HttpUrl.Builder.addFaceRecognitionParameter(
         faceInformation: ChaoxingUploadedImage?,
         context: Context,
-        isCourseIdParameterAdded: Boolean = false
+        isCourseIdParameterAdded: Boolean = false,
+        isIncludeFaceFailConfirmed: Boolean = true
     ): HttpUrl.Builder {
         if (faceInformation == null) {
             addQueryParameter("currentFaceId", "")
@@ -786,7 +787,7 @@ abstract class ChaoxingSigner(
             if (!isCourseIdParameterAdded) addCourseIdParameter()
             addQueryParameter("faceEnc", "")
             addQueryParameter("faceCode", "")
-            addQueryParameter("faceFailConfirmed", "0")
+            if (isIncludeFaceFailConfirmed) addQueryParameter("faceFailConfirmed", "0")
             return this
         }
         addQueryParameter("currentFaceId", faceInformation.objectId)
@@ -795,7 +796,7 @@ abstract class ChaoxingSigner(
         val (faceEnc, faceCode) = getFaceEncAndCode(faceInformation.objectId, context)
         addQueryParameter("faceEnc", faceEnc)
         addQueryParameter("faceCode", faceCode.orEmpty())
-        addQueryParameter("faceFailConfirmed", "0")
+        if (isIncludeFaceFailConfirmed) addQueryParameter("faceFailConfirmed", "0")
         return this
     }
 
