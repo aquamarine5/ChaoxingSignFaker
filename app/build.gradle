@@ -54,7 +54,9 @@ stackbricksConfig {
     }
     changelog =
             "由于最近学习通更新频繁，导致随地大小签也需要频繁更新，请大家及时更新哦！以下是更新日志：\n" +
-                    "# 1.20.2 更新：\n1. <b>*再次*更新适配了人脸识别的签到，现在不会提示签到环境异常了。</b>\n2. 给扫码和拍照处加入了类学习通界面。\n\n"+
+                    "# 1.21.1(测试版) 更新：\n近期学习通更新了签到加密请求算法，由于对底层代码破坏性更改过多，有想测试的同学请前往\"设置\"页切换成测试版进行测试，或许可以解决目前频繁反馈遇到的签到环境异常问题。\n\n"+
+                    "# 1.21.0 更新：\n1. 修复了拍照签到时显示异常扭曲图片的BUG。\n\n"+
+                    "# 1.20.2 更新：\n1. <g>*再次*更新适配了人脸识别的签到，现在不会提示签到环境异常了。</g>\n2. 给扫码和拍照处加入了类学习通界面。\n\n"+
                     "# 1.20.1 更新：\n1. <g>更新适配了人脸识别的签到，现在可能不会提示签到环境异常了。</g>\n\n" +
                     "# 1.20.0 更新：\n1. 测试性的加入了旧版本群聊内学习通签到的支持。\n2. 如果您在最近遇到了\"签到环境异常\"的问题，请尝试更新到此版本。\n\n"+
                     "# 1.19.4 更新：\n1. 当出现了\"同一设备不允许重复签到\"的异常时，现在会自动回退到随机的设备码进行重新签到。\n\n"+
@@ -68,9 +70,9 @@ stackbricksConfig {
                     "# 1.17.* 更新：\n1. 支持存储自己和代签用户的人脸识别照片，就不用每次自己找了。\n2. 没有代签用户的人脸识别照片时，可以自动获取一张用于签到。\n3. 现在自己的代签二维码会附带自己的人脸识别照片，重新扫描其他人的新版本二维码时会把你的照片下载到他的设备上存储。\n4. 修复了超级多Bug。\n\n" +
                     "# 1.16.* 更新：\n1. 由于学习通更新导致原接口失效，修复了获取群聊列表失败的问题。\n\n" +
                     "# 1.15.* 更新：\n1. 支持克隆登录代签用户的账号以给他有你没有的课程签到。\n\n" +
-                    "<g>lovely but not lonely, 20261118 life need pompompurin, @aquamarine5 Brainspark.</g>"
+                    "<g>lovely but not lonely, 20261221 life need pompompurin, @aquamarine5 Brainspark.</g>"
     requiredManifestVersion2MigrateForceInstall = true
-    forceInstallLessVersion = 1_2000_9999
+    forceInstallLessVersion = 1_2100_1200
 }
 android {
     namespace = "org.aquamarine5.brainspark.chaoxingsignfaker"
@@ -85,8 +87,8 @@ android {
         applicationId = "org.aquamarine5.brainspark.chaoxingsignfaker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 121011221
-        versionName = "1.21.1-stable-261221"
+        versionCode = 1_2100_1221
+        versionName = "1.21.0-stable-261221"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
