@@ -91,6 +91,7 @@ message Preferences{
   bool isAllowExternalProviderFetchInformation = 9;
   bool isChaoxingAppUiStyle = 10;
   bool alreadyShowIsFreeSoftwareDialog = 11;
+  bool isDisablePhotoSignImageRandomize = 12;
 }
 
 message ChaoxingCourseClass{

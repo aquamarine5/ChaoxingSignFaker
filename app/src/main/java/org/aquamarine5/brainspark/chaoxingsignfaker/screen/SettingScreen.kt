@@ -135,6 +135,7 @@ fun SettingScreen(
         var isIgnoreAllConsistentDeviceCodeComponents by remember { mutableStateOf(false) }
         var isAllowExternalProviderFetchInformation by remember { mutableStateOf(false) }
         var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
+        var isDisablePhotoSignImageRandomize by remember { mutableStateOf(false) }
         var isSwitchToChaoxingAppUiStyleTipsDialogVisible by remember { mutableStateOf(false) }
         var isExternalProviderInformationTipsDialogVisible by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
@@ -145,6 +146,8 @@ fun SettingScreen(
                 isAllowExternalProviderFetchInformation =
                     preferences.isAllowExternalProviderFetchInformation
                 isChaoxingAppUiStyle = preferences.isChaoxingAppUiStyle
+                isDisablePhotoSignImageRandomize =
+                    preferences.isDisablePhotoSignImageRandomize
             }
             if (isAllowExternalQuerySettingTipsRequested) {
                 isAllowExternalQuerySettingTipsRequested = false
@@ -765,6 +768,53 @@ fun SettingScreen(
                 )
             }
 
+            Spacer(modifier = Modifier.height(2.dp))
+            fun setDisablePhotoSignImageRandomize(disabled: Boolean) {
+                isDisablePhotoSignImageRandomize = disabled
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                coroutineScope.launch(Dispatchers.IO) {
+                    context.chaoxingDataStore.updateData {
+                        it.toBuilder().setPreferences(
+                            it.preferences.toBuilder().setIsDisablePhotoSignImageRandomize(
+                                isDisablePhotoSignImageRandomize
+                            ).build()
+                        ).build()
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_sparkles),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    "拍照签到图片防重复处理",
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .clickable {
+                            setDisablePhotoSignImageRandomize(
+                                !isDisablePhotoSignImageRandomize
+                            )
+                        },
+                    lineHeight = 15.sp
+                )
+                VerticalDivider(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .padding(horizontal = 6.dp)
+                )
+                Switch(
+                    !isDisablePhotoSignImageRandomize,
+                    onCheckedChange = { checked ->
+                        setDisablePhotoSignImageRandomize(!checked)
+                    })
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically

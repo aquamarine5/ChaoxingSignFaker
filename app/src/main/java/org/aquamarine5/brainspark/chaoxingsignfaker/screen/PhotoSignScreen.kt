@@ -175,6 +175,7 @@ fun PhotoSignScreen(
     var isImage by remember { mutableStateOf<Boolean?>(null) }
     var signActivityStatus by remember { mutableStateOf<ChaoxingSignActivityStatus?>(null) }
     var isChaoxingAppUiStyle by remember { mutableStateOf(false) }
+    var isDisablePhotoSignImageRandomize by remember { mutableStateOf(false) }
     var isShowSwitchToChaoxingAppUiStyleTips by remember { mutableStateOf(false) }
     var isForSelf by remember { mutableStateOf(false) }
     var isSponsor by remember { mutableStateOf(false) }
@@ -198,6 +199,8 @@ fun PhotoSignScreen(
     LaunchedEffect(Unit) {
         context.chaoxingDataStore.data.first().let {
             isChaoxingAppUiStyle = it.preferences.isChaoxingAppUiStyle
+            isDisablePhotoSignImageRandomize =
+                it.preferences.isDisablePhotoSignImageRandomize
             isShowSwitchToChaoxingAppUiStyleTips =
                 !it.learntTooltips.showSwitchToChaoxingAppUiStyleTips
         }
@@ -471,9 +474,11 @@ fun PhotoSignScreen(
                                     context = context,
                                     onSelfSigning = { value ->
                                         runCatching {
+                                            val photoBitmap = value[0]
                                             ChaoxingCloudDriveHelper.uploadImage(
                                                 ChaoxingHttpClient.instance!!,
-                                                randomizeStylizeImage(value[0])
+                                                if (isDisablePhotoSignImageRandomize) photoBitmap
+                                                else randomizeStylizeImage(photoBitmap)
                                             ).let { objectId ->
                                                 if (signer.signByImage(objectId)) {
                                                     val resolution =
@@ -521,13 +526,16 @@ fun PhotoSignScreen(
                                                     if (!(isAlwaysForceSign || bypassChecking)) checkSignStatusThrowException(
                                                         context
                                                     )
+                                                    val photoBitmap =
+                                                        value[bitmapIndexList.indexOf(
+                                                            index + 1
+                                                        )]
                                                     val objectId =
                                                         ChaoxingCloudDriveHelper.uploadImage(
                                                             client,
-                                                            randomizeStylizeImage(
-                                                                value[bitmapIndexList.indexOf(
-                                                                    index + 1
-                                                                )]
+                                                            if (isDisablePhotoSignImageRandomize) photoBitmap
+                                                            else randomizeStylizeImage(
+                                                                photoBitmap
                                                             )
                                                         )
                                                     if (signByImage(objectId)) {
