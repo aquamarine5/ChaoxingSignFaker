@@ -114,10 +114,15 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostS
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
+import java.text.SimpleDateFormat
+import java.util.Date
 import kotlin.math.ceil
 import kotlin.math.sqrt
 
 typealias ChaoxingPhotoActivityEntity = PhotoSignDestination
+
+private fun cameraPhotoFileName(): String =
+    SimpleDateFormat("yyyyMMddHHmmssSSS").format(Date()) + ".jpg"
 
 @Immutable
 @Serializable
@@ -472,7 +477,9 @@ fun PhotoSignScreen(
                                         runCatching {
                                             ChaoxingCloudDriveHelper.uploadImageV2(
                                                 ChaoxingHttpClient.instance!!,
-                                                value[0]
+                                                value[0],
+                                                cameraPhotoFileName(),
+                                                mapOf("_from" to "mobilelearn")
                                             ).let { uploadedImage ->
                                                 if (signer.signByImage(uploadedImage, context = context)) {
                                                     val resolution =
@@ -526,7 +533,9 @@ fun PhotoSignScreen(
                                                             client,
                                                             value[bitmapIndexList.indexOf(
                                                                 index + 1
-                                                            )]
+                                                            )],
+                                                            cameraPhotoFileName(),
+                                                            mapOf("_from" to "mobilelearn")
                                                         )
                                                     if (signByImage(uploadedImage, context = context)) {
                                                         val resolution =

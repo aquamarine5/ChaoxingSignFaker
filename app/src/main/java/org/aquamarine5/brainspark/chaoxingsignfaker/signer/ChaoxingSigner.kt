@@ -620,15 +620,15 @@ abstract class ChaoxingSigner(
         addQueryParameter(
             parameterName, JSONObject()
                 .fluentPut("result", 1)
-                .fluentPut(
-                    "latitude",
-                    position.latitude
-                )
+                .fluentPut("address", position.address)
                 .fluentPut(
                     "longitude",
                     position.longitude
                 )
-                .fluentPut("address", position.address)
+                .fluentPut(
+                    "latitude",
+                    position.latitude
+                )
                 .apply {
                     if (isMockData) {
                         fluentPut(

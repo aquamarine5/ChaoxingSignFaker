@@ -15,7 +15,6 @@ import okhttp3.HttpUrl
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingActivityHelper.NO_SIGN_OFF_EVENT
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
-import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.ChaoxingPhotoActivityEntity
@@ -71,10 +70,7 @@ class ChaoxingPhotoSigner(
         addCourseIdParameter()
         addQueryParameter("uid", client.puid.toString())
         addQueryParameter("clientip", "")
-        addQueryParameter(
-            "useragent",
-            chaoxingClientInfo.resolveWebviewUserAgent(client.sessionDeviceId, client.sessionDeviceModel)
-        )
+        addQueryParameter("useragent", "")
         addQueryParameter("latitude", "-1")
         addQueryParameter("longitude", "-1")
         addQueryParameter("appType", "15")
@@ -110,12 +106,11 @@ class ChaoxingPhotoSigner(
             .fluentPut("objectid", uploadedImage.objectId)
             .fluentPut("width", uploadedImage.width)
             .fluentPut("height", uploadedImage.height)
-        uploadedImage.resid?.takeIf { it.isNotBlank() }?.let { file.fluentPut("resid", it) }
-        file.fluentPut("type", type)
+            .fluentPut("resid", uploadedImage.resid.orEmpty())
+            .fluentPut("type", type)
             .fluentPut("size", uploadedImage.size)
             .fluentPut("isMirror", 0)
-        uploadedImage.previewUrl?.takeIf { it.isNotBlank() }
-            ?.let { file.fluentPut("imageUrl", it) }
+        uploadedImage.previewUrl?.let { file.fluentPut("imageUrl", it) }
         val files = JSONArray(listOf(file))
         return JSONObject()
             .fluentPut("camera", 5)

@@ -86,6 +86,10 @@ class ChaoxingGestureSigner(
                     .addQueryParameter("activeId", activeId.toString())
                     .addQueryParameter("signCode", gestureOrderCode)
                     .build()
+            ).header(
+                "Referer", getOriginPreSignUrl().toString()
+            ).addWebViewXhrHeaders(
+                "application/json, text/javascript, */*; q=0.01"
             ).build()
         ).execute().use {
             it.checkResponseThrowException()
@@ -112,8 +116,6 @@ class ChaoxingGestureSigner(
         val requestLocation = position?.toRequestLocation()
         val request = Request.Builder().url(
             URL_SIGN_NO_PARAMETER.newBuilder()
-                    .addQueryParameter("name", client.name)
-                    .addQueryParameter("address", requestLocation?.address ?: "")
                     .addQueryParameter("activeId", destination.activeId.toString())
                     .addCourseIdParameter()
                     .addQueryParameter("uid", client.puid.toString())
@@ -126,14 +128,11 @@ class ChaoxingGestureSigner(
                         "longitude",
                         requestLocation?.longitude?.toString() ?: "-1"
                     )
-                    .addQueryParameter("fid", client.configuredFid.toString())
                     .addQueryParameter("appType", "15")
-                    .addQueryParameter("ifTiJiao", "1")
+                    .addQueryParameter("fid", client.configuredFid.toString())
+                    .addQueryParameter("name", client.name)
                     .addQueryParameter("signCode", gestureOrderCode)
-                    .addValidateQueryParameter(captchaValidate)
                     .addQueryParameter("deviceCode", client.deviceCode)
-                    .addQueryParameter("vpProbability", "")
-                    .addQueryParameter("vpStrategy", "")
                     .apply {
                         if (requestLocation == null) {
                             addQueryParameter("location", "")
@@ -141,12 +140,11 @@ class ChaoxingGestureSigner(
                             addLocationParameter(requestLocation, false)
                         }
                     }
-                    .addFaceRecognitionParameter(
-                        null,
-                        context,
-                        isCourseIdParameterAdded = true,
-                        isIncludeFaceFailConfirmed = false
-                    )
+                    .apply {
+                        if (captchaValidate != null) {
+                            addQueryParameter("validate", captchaValidate)
+                        }
+                    }
                     .apply {
                         if (requestLocation == null) {
                             addQueryParameter("locationResult", "")
@@ -154,7 +152,6 @@ class ChaoxingGestureSigner(
                             addLocationResultParameter(requestLocation, context)
                         }
                     }
-                    .addQueryParameter("faceFailConfirmed", "0")
                     .build()
         ).header(
             "Referer", getOriginPreSignUrl().toString()
