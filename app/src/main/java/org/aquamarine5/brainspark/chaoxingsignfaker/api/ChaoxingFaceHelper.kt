@@ -238,7 +238,7 @@ object ChaoxingFaceHelper {
             .setIsFailureBefore(false)
             .build()
         val destination = getFaceImageFile(context, objectId)
-        val temporary = File(destination.parentFile, "${destination.name}.tmp")
+        val temporary = File.createTempFile("photo-", ".tmp", destination.parentFile)
 
         runCatching {
             temporary.outputStream().use { output ->
@@ -250,12 +250,14 @@ object ChaoxingFaceHelper {
                     )
                 ) { "保存人脸照片失败" }
             }
-            checkThrowFaceException(temporary.renameTo(destination)) { "保存人脸照片失败" }
             context.chaoxingDataStore.updateData { dataStore ->
                 val configure = dataStore.faceRecognitionConfiguresMap[phoneNumber]
                     ?: ChaoxingFaceRecognitionConfigure.getDefaultInstance()
                 checkThrowFaceException(configure.imagesCount < MAX_FACE_IMAGES) { "最多只能保存$MAX_FACE_IMAGES 张人脸照片" }
                 checkThrowFaceException(configure.imagesList.none { it.objectId == objectId }) { "该人脸照片已保存" }
+                if (!destination.isFile || destination.length() == 0L) {
+                    checkThrowFaceException(temporary.renameTo(destination)) { "保存人脸照片失败" }
+                }
                 dataStore.toBuilder()
                     .putFaceRecognitionConfigures(
                         phoneNumber,
@@ -269,9 +271,8 @@ object ChaoxingFaceHelper {
                 }
             }
             image
-        }.onFailure {
+        }.also {
             temporary.delete()
-            destination.delete()
         }.getOrThrow()
     }
 
@@ -280,7 +281,7 @@ object ChaoxingFaceHelper {
         phoneNumber: String,
         objectId: String,
     ) {
-        context.chaoxingDataStore.updateData { dataStore ->
+        val updated = context.chaoxingDataStore.updateData { dataStore ->
             val configure = dataStore.faceRecognitionConfiguresMap[phoneNumber]
                 ?: return@updateData dataStore
             dataStore.toBuilder()
@@ -293,7 +294,11 @@ object ChaoxingFaceHelper {
                 )
                 .build()
         }
-        getFaceImageFile(context, objectId).delete()
+        if (updated.faceRecognitionConfiguresMap.values.none { config ->
+                config.imagesList.any { it.objectId == objectId }
+            }) {
+            getFaceImageFile(context, objectId).delete()
+        }
         storedFaceRecognitionImages.updateCachedValue { imagesByPhoneNumber ->
             imagesByPhoneNumber?.toMutableMap()?.apply {
                 this[phoneNumber] = this[phoneNumber].orEmpty()
