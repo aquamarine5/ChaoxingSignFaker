@@ -10,25 +10,32 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingFaceRecognitionConfigure
 import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.ChaoxingFaceRecognitionImage
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingFaceImageException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingFaceSignException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingParseDataException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.StoredData
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkThrowFaceException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.storedData
 import java.io.File
-import java.security.MessageDigest
-import java.util.TreeMap
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 object ChaoxingFaceHelper {
+    private val faceImageMutex = Mutex()
     val storedFaceRecognitionImages: StoredData<Context, Map<String, List<ChaoxingFaceRecognitionImage>>> =
         storedData { context ->
             context.chaoxingDataStore.data.first().faceRecognitionConfiguresMap
@@ -52,7 +59,7 @@ object ChaoxingFaceHelper {
         withContext(Dispatchers.IO) {
             val clientId = client.userEntity.clientId?.takeIf { it.isNotBlank() }
                 ?: throw ChaoxingFaceSignException("未取得登录时的人脸签到凭据，请刷新账号信息后重试")
-            client.newCall(
+            val request = with(ChaoxingSigner) {
                 Request.Builder().url(
                     URL_CHECK_FACE_RESULT.newBuilder()
                         .addQueryParameter("activeId", activeId.toString())
@@ -61,8 +68,17 @@ object ChaoxingFaceHelper {
                             buildFaceResult(clientId, objectId).toJSONString()
                         )
                         .build()
-                ).header("Referer", referer).get().build()
-            ).execute().use { response ->
+                ).header("Referer", referer)
+                    .addWebViewXhrHeaders(
+                        chaoxingClientInfo.resolveWebviewUserAgent(
+                            client.sessionDeviceId,
+                            client.sessionDeviceModel
+                        ),
+                        "application/json, text/javascript, */*; q=0.01"
+                    )
+                    .get().build()
+            }
+            client.newCall(request).execute().use { response ->
                 response.checkResponseThrowException()
                 val jsonObject = JSONObject.parseObject(response.body.string())
                 val code = jsonObject.getString("code")
@@ -106,7 +122,6 @@ object ChaoxingFaceHelper {
             .fluentPut("currentFaceId", objectId)
             .fluentPut("LiveDetectionStatus", 1)
             .fluentPut("collectStatus", 1)
-            .fluentPut("cxtime", cxtime)
             .apply { addSignToken(clientId, fields, cxtime) }
     }
 
@@ -121,31 +136,103 @@ object ChaoxingFaceHelper {
             ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 cid，请刷新账号信息后重试")
         val sc = deviceInfo.getString("sc")?.takeIf { it.isNotBlank() }
             ?: throw ChaoxingFaceSignException("人脸签到环境凭据缺少 sc，请刷新账号信息后重试")
-        val signedFields = TreeMap<String, String>().apply {
-            putAll(fields)
-            put("cxtime", cxtime)
-            put("cxcid", cxcid)
-        }
-        val raw = buildString {
-            signedFields.forEach { (key, value) ->
-                append(key)
-                append(value)
-            }
-            append(sc)
-        }
         fluentPut("cxcid", cxcid)
-        fluentPut("signToken", md5(raw))
+        fluentPut("cxtime", cxtime)
+        fluentPut(
+            "signToken",
+            ChaoxingDeviceInfoHelper.buildSignToken(cxcid, sc, cxtime, fields)
+        )
     }
-
-    private fun md5(value: String): String =
-        MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
 
     fun getFaceImageFile(context: Context, objectId: String): File {
         checkThrowFaceException(objectId.isNotBlank()) { "人脸照片 ID 不能为空" }
         return File(context.filesDir, "face_images").apply { mkdirs() }
             .resolve("$objectId.jpg")
+    }
+
+    private fun isUsableFaceImageFile(file: File): Boolean =
+        file.isFile && file.length() > 0L
+
+    private fun createTemporaryFaceImageFile(destinationFile: File): File =
+        runCatching {
+            File.createTempFile("face-photo-", ".tmp", destinationFile.parentFile)
+        }.getOrElse {
+            throw ChaoxingFaceImageException("保存人脸照片失败", it)
+        }
+
+    private fun moveFaceImageFile(sourceFile: File, destinationFile: File) {
+        val atomicMoveResult = runCatching {
+            Files.move(
+                sourceFile.toPath(),
+                destinationFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        }
+        if (atomicMoveResult.isSuccess) return
+        Files.move(
+            sourceFile.toPath(),
+            destinationFile.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+    }
+
+    private suspend fun commitFaceImageLocked(
+        context: Context,
+        phoneNumber: String,
+        objectId: String,
+        image: ChaoxingFaceRecognitionImage,
+        temporaryFile: File?,
+        isDuplicateAllowed: Boolean,
+    ): ChaoxingFaceRecognitionImage {
+        val destinationFile = getFaceImageFile(context, objectId)
+        var isDestinationInstalled = false
+        if (temporaryFile != null && !isUsableFaceImageFile(destinationFile)) {
+            runCatching {
+                moveFaceImageFile(temporaryFile, destinationFile)
+            }.getOrElse {
+                throw ChaoxingFaceImageException("保存人脸照片失败", it)
+            }
+            isDestinationInstalled = true
+        }
+        val updateResult = runCatching {
+            context.chaoxingDataStore.updateData { dataStore ->
+                val configure = dataStore.faceRecognitionConfiguresMap[phoneNumber]
+                    ?: ChaoxingFaceRecognitionConfigure.getDefaultInstance()
+                if (isDuplicateAllowed && configure.imagesList.any { it.objectId == objectId }) {
+                    return@updateData dataStore
+                }
+                checkThrowFaceException(configure.imagesCount < MAX_FACE_IMAGES) {
+                    "最多只能保存$MAX_FACE_IMAGES 张人脸照片"
+                }
+                checkThrowFaceException(configure.imagesList.none { it.objectId == objectId }) {
+                    "该人脸照片已保存"
+                }
+                dataStore.toBuilder()
+                    .putFaceRecognitionConfigures(
+                        phoneNumber,
+                        configure.toBuilder().addImages(image).build(),
+                    )
+                    .build()
+            }
+        }
+        if (updateResult.isFailure && isDestinationInstalled) {
+            destinationFile.delete()
+        }
+        val updatedDataStore = updateResult.getOrThrow()
+        val savedImage = updatedDataStore.faceRecognitionConfiguresMap[phoneNumber]
+            ?.imagesList?.firstOrNull { it.objectId == objectId } ?: image
+        storedFaceRecognitionImages.updateCachedValue { imagesByPhoneNumber ->
+            imagesByPhoneNumber?.toMutableMap()?.apply {
+                put(
+                    phoneNumber,
+                    this[phoneNumber].orEmpty()
+                        .filterNot { it.objectId == objectId } + savedImage,
+                )
+            }
+        }
+        return savedImage
     }
 
     suspend fun saveFaceImage(
@@ -161,62 +248,69 @@ object ChaoxingFaceHelper {
             .setUseCount(0)
             .setIsFailureBefore(false)
             .build()
-        val destination = getFaceImageFile(context, objectId)
-        val destinationExisted = destination.exists()
-        val temporary = File(destination.parentFile, "${destination.name}.download")
+        val destinationFile = getFaceImageFile(context, objectId)
+        val existingImage = withContext(NonCancellable) {
+            faceImageMutex.withLock {
+                if (isUsableFaceImageFile(destinationFile)) {
+                    commitFaceImageLocked(
+                        context = context,
+                        phoneNumber = phoneNumber,
+                        objectId = objectId,
+                        image = image,
+                        temporaryFile = null,
+                        isDuplicateAllowed = true,
+                    )
+                } else null
+            }
+        }
+        if (existingImage != null) return@withContext existingImage
+        val temporaryFile = createTemporaryFaceImageFile(destinationFile)
 
         runCatching {
-            temporary.delete()
-            okHttpClient.newCall(
-                Request.Builder().get().url(URL_SHARED_IMAGE.format(objectId)).build()
-            )
+            val request = with(ChaoxingSigner) {
+                Request.Builder().get().url(URL_SHARED_IMAGE.format(objectId))
+                    .addWebViewImageHeaders(
+                        chaoxingClientInfo.resolveWebviewUserAgent(
+                            ChaoxingDeviceInfoHelper.getOrRandomDeviceId(
+                                context,
+                                phoneNumber
+                            ),
+                            ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(
+                                context,
+                                phoneNumber
+                            )
+                        ),
+                        chaoxingClientInfo.packageName,
+                        "https://mobilelearn.chaoxing.com/",
+                        "cross-site"
+                    )
+                    .build()
+            }
+            okHttpClient.newCall(request)
                 .execute().use { response ->
                     response.checkResponseThrowException()
                     response.body.byteStream().use { input ->
-                        temporary.outputStream().use { output ->
+                        temporaryFile.outputStream().use { output ->
                             input.copyTo(output)
                         }
                     }
                 }
-            checkThrowFaceException(temporary.isFile && temporary.length() > 0L) { "下载的人脸照片为空" }
+            checkThrowFaceException(isUsableFaceImageFile(temporaryFile)) { "下载的人脸照片为空" }
 
-            temporary.copyTo(destination, overwrite = true)
-            checkThrowFaceException(destination.isFile && destination.length() == temporary.length()) {
-                "保存人脸照片失败"
-            }
-            temporary.delete()
-
-            context.chaoxingDataStore.updateData { dataStore ->
-                val configure = dataStore.faceRecognitionConfiguresMap[phoneNumber]
-                    ?: ChaoxingFaceRecognitionConfigure.getDefaultInstance()
-                if (configure.imagesList.any { it.objectId == objectId }) {
-                    return@updateData dataStore
-                }
-                checkThrowFaceException(configure.imagesCount < MAX_FACE_IMAGES) { "最多只能保存$MAX_FACE_IMAGES 张人脸照片" }
-                dataStore.toBuilder()
-                    .putFaceRecognitionConfigures(
-                        phoneNumber,
-                        configure.toBuilder().addImages(image).build(),
-                    )
-                    .build()
-            }
-            storedFaceRecognitionImages.updateCachedValue { imagesByPhoneNumber ->
-                imagesByPhoneNumber?.toMutableMap()?.apply {
-                    val effectiveImage =
-                        this[phoneNumber].orEmpty().firstOrNull { it.objectId == objectId }
-                            ?: image
-                    put(
-                        phoneNumber,
-                        this[phoneNumber].orEmpty()
-                            .filterNot { it.objectId == objectId } + effectiveImage,
+            withContext(NonCancellable) {
+                faceImageMutex.withLock {
+                    commitFaceImageLocked(
+                        context = context,
+                        phoneNumber = phoneNumber,
+                        objectId = objectId,
+                        image = image,
+                        temporaryFile = temporaryFile,
+                        isDuplicateAllowed = true,
                     )
                 }
             }
-            image
-        }.onFailure {
-            it.printStackTrace()
-            temporary.delete()
-            if (!destinationExisted) destination.delete()
+        }.also {
+            temporaryFile.delete()
         }.getOrThrow()
     }
 
@@ -231,17 +325,17 @@ object ChaoxingFaceHelper {
             (storedFaceRecognitionImages.getValue(context)[phoneNumber]?.size ?: 0) <
                     MAX_FACE_IMAGES
         ) { "最多只能保存$MAX_FACE_IMAGES 张人脸照片" }
-        val objectId = ChaoxingCloudDriveHelper.uploadImage(client, bitmap)
+        val objectId = ChaoxingCloudDriveHelper.uploadImageV2(client, bitmap).objectId
         val image = ChaoxingFaceRecognitionImage.newBuilder()
             .setObjectId(objectId)
             .setUseCount(0)
             .setIsFailureBefore(false)
             .build()
-        val destination = getFaceImageFile(context, objectId)
-        val temporary = File.createTempFile("photo-", ".tmp", destination.parentFile)
+        val destinationFile = getFaceImageFile(context, objectId)
+        val temporaryFile = createTemporaryFaceImageFile(destinationFile)
 
         runCatching {
-            temporary.outputStream().use { output ->
+            temporaryFile.outputStream().use { output ->
                 checkThrowFaceException(
                     bitmap.compress(
                         Bitmap.CompressFormat.JPEG,
@@ -250,29 +344,21 @@ object ChaoxingFaceHelper {
                     )
                 ) { "保存人脸照片失败" }
             }
-            context.chaoxingDataStore.updateData { dataStore ->
-                val configure = dataStore.faceRecognitionConfiguresMap[phoneNumber]
-                    ?: ChaoxingFaceRecognitionConfigure.getDefaultInstance()
-                checkThrowFaceException(configure.imagesCount < MAX_FACE_IMAGES) { "最多只能保存$MAX_FACE_IMAGES 张人脸照片" }
-                checkThrowFaceException(configure.imagesList.none { it.objectId == objectId }) { "该人脸照片已保存" }
-                if (!destination.isFile || destination.length() == 0L) {
-                    checkThrowFaceException(temporary.renameTo(destination)) { "保存人脸照片失败" }
-                }
-                dataStore.toBuilder()
-                    .putFaceRecognitionConfigures(
-                        phoneNumber,
-                        configure.toBuilder().addImages(image).build(),
+            checkThrowFaceException(isUsableFaceImageFile(temporaryFile)) { "保存人脸照片失败" }
+            withContext(NonCancellable) {
+                faceImageMutex.withLock {
+                    commitFaceImageLocked(
+                        context = context,
+                        phoneNumber = phoneNumber,
+                        objectId = objectId,
+                        image = image,
+                        temporaryFile = temporaryFile,
+                        isDuplicateAllowed = false,
                     )
-                    .build()
-            }
-            storedFaceRecognitionImages.updateCachedValue { imagesByPhoneNumber ->
-                imagesByPhoneNumber?.toMutableMap()?.apply {
-                    put(phoneNumber, this[phoneNumber].orEmpty() + image)
                 }
             }
-            image
         }.also {
-            temporary.delete()
+            temporaryFile.delete()
         }.getOrThrow()
     }
 
@@ -280,29 +366,32 @@ object ChaoxingFaceHelper {
         context: Context,
         phoneNumber: String,
         objectId: String,
-    ) {
-        val updated = context.chaoxingDataStore.updateData { dataStore ->
-            val configure = dataStore.faceRecognitionConfiguresMap[phoneNumber]
-                ?: return@updateData dataStore
-            dataStore.toBuilder()
-                .putFaceRecognitionConfigures(
-                    phoneNumber,
-                    configure.toBuilder()
-                        .clearImages()
-                        .addAllImages(configure.imagesList.filterNot { it.objectId == objectId })
-                        .build(),
-                )
-                .build()
-        }
-        if (updated.faceRecognitionConfiguresMap.values.none { config ->
+    ) = withContext(NonCancellable) {
+        faceImageMutex.withLock {
+            val updatedDataStore = context.chaoxingDataStore.updateData { dataStore ->
+                val configure = dataStore.faceRecognitionConfiguresMap[phoneNumber]
+                    ?: return@updateData dataStore
+                dataStore.toBuilder()
+                    .putFaceRecognitionConfigures(
+                        phoneNumber,
+                        configure.toBuilder()
+                            .clearImages()
+                            .addAllImages(configure.imagesList.filterNot { it.objectId == objectId })
+                            .build(),
+                    )
+                    .build()
+            }
+            val isImageStillReferenced = updatedDataStore.faceRecognitionConfiguresMap.values.any { config ->
                 config.imagesList.any { it.objectId == objectId }
-            }) {
-            getFaceImageFile(context, objectId).delete()
-        }
-        storedFaceRecognitionImages.updateCachedValue { imagesByPhoneNumber ->
-            imagesByPhoneNumber?.toMutableMap()?.apply {
-                this[phoneNumber] = this[phoneNumber].orEmpty()
-                    .filterNot { it.objectId == objectId }
+            }
+            if (!isImageStillReferenced && objectId.isNotBlank()) {
+                getFaceImageFile(context, objectId).delete()
+            }
+            storedFaceRecognitionImages.updateCachedValue { imagesByPhoneNumber ->
+                imagesByPhoneNumber?.toMutableMap()?.apply {
+                    this[phoneNumber] = this[phoneNumber].orEmpty()
+                        .filterNot { it.objectId == objectId }
+                }
             }
         }
     }

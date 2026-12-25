@@ -8,11 +8,7 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.api
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
-import android.media.MediaDrm
 import android.os.Build
-import android.provider.Settings
 import android.util.Base64
 import com.alibaba.fastjson2.JSONObject
 import com.umeng.commonsdk.UMConfigure
@@ -40,17 +36,57 @@ object ChaoxingDeviceInfoHelper {
         "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC79d8Ot0hCbxxSISC6x8SCwTBspFSzlLKHJUYqoFNu1TSRaw4hEYkOnvEaL1VyoxV6HXcDrzwYvaFZaZaPQPFnfCHZy5dQwxcmifgSHqS+oKXw40Ys4cVIqnU5d90S7EWSRdBglX489jlqVaNcQSkDx2TYmC+DbAq9FV/BU09ISQIDAQAB"
     private const val RSA_PLAIN_BLOCK_SIZE = 117
     private const val DEVICE_FLAG_INFO_KEY = "QrCbNY@MuK1X8HGw"
-    private val INVALID_UNIQUE_ID_REGEX = Regex("^0{16,64}$")
+    private val INVALID_OAID_REGEX = Regex("^0{16,64}$")
     private const val UA_SCHILD_SALT = $$"ipL$TkeiEmfy1gTXb2XHrdLN0a@7c^vu"
     private const val UA_CHANNEL_KALIMDOR = "@Kalimdor"
     private const val UA_CHANNEL_AZEROTH = "@Azeroth"
     private val UA_DEVICE_SEGMENT = Regex("\\(device:[^)]*\\)")
     private val UA_BUILD_MODEL_SEGMENT = Regex("(Android [^;)]*;\\s*)[^;)]*(\\s+Build/)")
 
-    fun buildEncryptedDeviceInfo(context: Context, deviceModel: String? = null): String =
+    suspend fun buildEncryptedDeviceInfo(
+        context: Context,
+        deviceId: String,
+        deviceModel: Pair<String, String>
+    ): String =
         encryptByRsa(
-            buildDeviceInfo(context, deviceModel).toJSONString().toByteArray(Charsets.UTF_8)
+            serializeDeviceInfo(buildDeviceInfo(context, deviceId, deviceModel))
+                .toByteArray(Charsets.UTF_8)
         )
+
+    private fun serializeDeviceInfo(fields: Map<String, Any>): String {
+        val sb = StringBuilder()
+        sb.append('{')
+        fields.toSortedMap().entries.forEachIndexed { index, (key, value) ->
+            if (index > 0) sb.append(',')
+            sb.append(escapeJsonString(key))
+            sb.append(':')
+            if (value is Number) sb.append(value.toString()) else sb.append(escapeJsonString(value.toString()))
+        }
+        sb.append('}')
+        sb.append('\n')
+        return sb.toString()
+    }
+
+    private fun escapeJsonString(value: String): String {
+        val sb = StringBuilder()
+        sb.append('"')
+        for (ch in value) {
+            when (ch) {
+                '"' -> sb.append("\\\"")
+                '\\' -> sb.append("\\\\")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                else -> if (ch.code !in 0x20..<0x7f) {
+                    sb.append("\\u%04x".format(ch.code))
+                } else {
+                    sb.append(ch)
+                }
+            }
+        }
+        sb.append('"')
+        return sb.toString()
+    }
 
     fun decryptClientId(clientId: String): JSONObject? =
         runCatching {
@@ -78,17 +114,40 @@ object ChaoxingDeviceInfoHelper {
             JSONObject.parseObject(output.toString(Charsets.UTF_8.name()))
         }.getOrNull()
 
+    fun buildSignToken(
+        cxcid: String,
+        sc: String,
+        cxtime: String,
+        fields: Map<String, String>
+    ): String {
+        val signedFields = sortedMapOf<String, String>().apply {
+            putAll(fields)
+            put("cxtime", cxtime)
+            put("cxcid", cxcid)
+        }
+        val raw = buildString {
+            signedFields.forEach { (key, value) ->
+                append(key)
+                append(value)
+            }
+            append(sc)
+        }
+        return MessageDigest.getInstance("MD5")
+            .digest(raw.toByteArray(Charsets.UTF_8))
+            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+    }
+
     @SuppressLint("GetInstance")
     suspend fun getLocalMachineDeviceCode(context: Context): String {
-        val uniqueId = getLocalMachineUniqueId(context)
-        if (uniqueId.isEmpty()) return ""
+        val oaid = getLocalMachineOAID(context)
+        if (oaid.isEmpty()) return ""
         val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
         cipher.init(
             Cipher.ENCRYPT_MODE,
             SecretKeySpec(DEVICE_FLAG_INFO_KEY.toByteArray(Charsets.UTF_8), "AES")
         )
         return Base64.encodeToString(
-            cipher.doFinal(uniqueId.toByteArray(Charsets.UTF_8)),
+            cipher.doFinal(oaid.toByteArray(Charsets.UTF_8)),
             Base64.NO_WRAP
         )
     }
@@ -126,95 +185,54 @@ object ChaoxingDeviceInfoHelper {
         return Base64.encodeToString(rawData + rawData, Base64.NO_WRAP)
     }
 
-    private suspend fun getLocalMachineUniqueId(context: Context): String {
-        val uniqueId = runCatching {
+    private suspend fun getLocalMachineOAID(context: Context): String {
+        val oaid = runCatching {
             withTimeout(1.seconds) {
                 suspendCancellableCoroutine { continuation ->
-                    UMConfigure.getOaid(context.applicationContext) { deviceId ->
-                        if (continuation.isActive) continuation.resume(deviceId.orEmpty())
+                    UMConfigure.getOaid(context.applicationContext) { oaid ->
+                        if (continuation.isActive) continuation.resume(oaid.orEmpty())
                     }
                 }
             }
         }.getOrElse {
             return ""
         }
-        return if (uniqueId.isNotBlank() &&
-            !INVALID_UNIQUE_ID_REGEX.matches(uniqueId.replace("-", ""))
+        return if (oaid.isNotBlank() &&
+            !INVALID_OAID_REGEX.matches(oaid.replace("-", ""))
         ) {
-            uniqueId
+            oaid
         } else {
             ""
         }
     }
 
-    @SuppressLint("HardwareIds")
-    private fun buildDeviceInfo(context: Context, deviceModel: String? = null): JSONObject {
-        val packageInfo = runCatching {
-            val packageInfoFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
-            } else {
-                @Suppress("DEPRECATION")
-                PackageManager.GET_SIGNATURES
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
-                    chaoxingClientInfo.packageName,
-                    PackageManager.PackageInfoFlags.of(packageInfoFlags.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(
-                    chaoxingClientInfo.packageName,
-                    packageInfoFlags
-                )
-            }
-        }.getOrNull()
-        val androidId = runCatching {
-            Settings.Secure.getString(
-                context.contentResolver,
-                Settings.Secure.ANDROID_ID
-            )
-        }.getOrNull().orEmpty()
-        val deviceUniqueId =
-            sha256("${chaoxingClientInfo.packageName}:$androidId:${Build.FINGERPRINT}")
+    private suspend fun buildDeviceInfo(
+        context: Context,
+        deviceId: String,
+        deviceModel: Pair<String, String>
+    ): Map<String, Any> {
+        val mediaDrmId = ""
         val metrics = context.resources.displayMetrics
-        val resolvedModel = deviceModel?.takeIf { it.isNotEmpty() }
-        return JSONObject()
-            .fluentPut("deviceUniqueId", deviceUniqueId)
-            .fluentPut("cdid", deviceUniqueId)
-            .fluentPut("device_id", deviceUniqueId)
-            .fluentPut("android_id", androidId)
-            .fluentPut("mediaDrmId", getMediaDrmId())
-            .fluentPut("oaid", "")
-            .fluentPut("platform", "android")
-            .fluentPut("os_name", "android")
-            .fluentPut("os_ver", Build.VERSION.RELEASE.orEmpty())
-            .fluentPut("os_lang", Locale.getDefault().toLanguageTag())
-            .fluentPut("brand", Build.BRAND.orEmpty())
-            .fluentPut("board", Build.BOARD.orEmpty())
-            .fluentPut("hardware", Build.HARDWARE.orEmpty())
-            .fluentPut("model", resolvedModel ?: Build.MODEL.orEmpty())
-            .fluentPut("cpu_ar", Build.SUPPORTED_ABIS.joinToString(","))
-            .fluentPut("app_name", chaoxingClientInfo.packageName)
-            .fluentPut("app_ver", packageInfo?.versionName ?: "6.7.5")
-            .fluentPut(
-                "versionCode",
-                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    packageInfo?.longVersionCode?.toString()
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageInfo?.versionCode?.toString()
-                }) ?: "10941"
-            )
-            .fluentPut(
-                "signatures",
-                packageInfo?.let { getSignatureDigest(it) }
-                    ?: "1e27068798b6697821abbeb44a17da5483c4fb7fad7b9ce7890465ed04d0cbe0"
-            )
-            .fluentPut("resolution", "${metrics.widthPixels}*${metrics.heightPixels}")
-            .fluentPut("dpi", metrics.density.toString())
-//            .fluentPut("densityDpi", metrics.densityDpi.toString())
-            .fluentPut("time_stamp", System.currentTimeMillis())
+        return mapOf(
+            "platform" to "android",
+            "app_name" to chaoxingClientInfo.packageName,
+            "app_ver" to chaoxingClientInfo.applicationVersion,
+            "mediaDrmId" to mediaDrmId,
+            "cdtype" to deviceModel.second,
+            "os_name" to (Build.VERSION.CODENAME ?: "REL"),
+            "os_ver" to (Build.VERSION.RELEASE ?: ""),
+            "os_lang" to Locale.getDefault().language,
+            "cpu_ar" to Build.SUPPORTED_ABIS.joinToString(","),
+            "resolution" to "${metrics.widthPixels}*${metrics.heightPixels}",
+            "brand" to deviceModel.first,
+            "hardware" to (Build.HARDWARE ?: ""),
+            "board" to (Build.BOARD ?: ""),
+            "dpi" to metrics.densityDpi.toString(),
+            "device_id" to deviceId,
+            "oaid" to getLocalMachineOAID(context),
+            "cdid" to mediaDrmId.ifEmpty { deviceId },
+            "time_stamp" to System.currentTimeMillis()
+        )
     }
 
     private fun encryptByRsa(plain: ByteArray): String {
@@ -231,29 +249,6 @@ object ChaoxingDeviceInfoHelper {
         return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun getMediaDrmId(): String =
-        runCatching {
-            val widevineUuid = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
-            MediaDrm(widevineUuid).use { mediaDrm ->
-                Base64.encodeToString(
-                    mediaDrm.getPropertyByteArray(MediaDrm.PROPERTY_DEVICE_UNIQUE_ID),
-                    Base64.NO_WRAP
-                )
-            }
-        }.getOrDefault("")
-
-    private fun getSignatureDigest(packageInfo: PackageInfo): String {
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            packageInfo.signingInfo?.apkContentsSigners
-        } else {
-            @Suppress("DEPRECATION")
-            packageInfo.signatures
-        } ?: return ""
-        return signatures.joinToString(",") { signature ->
-            sha256(signature.toByteArray())
-        }
-    }
-
     private fun ByteArray.toFixedBlock(size: Int): ByteArray =
         when {
             this.size == size -> this
@@ -268,13 +263,6 @@ object ChaoxingDeviceInfoHelper {
         }
         return -1
     }
-
-    private fun sha256(value: String): String =
-        sha256(value.toByteArray(Charsets.UTF_8))
-
-    private fun sha256(value: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(value)
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     private val vivo = listOf(
         "V2241A",
@@ -624,33 +612,46 @@ object ChaoxingDeviceInfoHelper {
 
     fun randomDeviceModel(): String = deviceModels.random()
 
-    fun randomUniqueId(): String = UUID.randomUUID().toString().replace("-", "")
+    private fun brandForDeviceModel(deviceModel: String): String = when (deviceModel) {
+        in vivo -> "vivo"
+        in iqoo -> "iQOO"
+        in huawei -> "HUAWEI"
+        in honor -> "HONOR"
+        in oppo -> "OPPO"
+        in samsung -> "samsung"
+        in xiaomi -> "Xiaomi"
+        in redmi -> "Redmi"
+        in oneplus -> "OnePlus"
+        else -> Build.BRAND ?: ""
+    }
 
-    suspend fun getOrRandomUniqueId(context: Context, phoneNumber: String): String {
+    fun randomDeviceId(): String = UUID.randomUUID().toString().replace("-", "")
+
+    suspend fun getOrRandomDeviceId(context: Context, phoneNumber: String): String {
         val dataStore = context.chaoxingDataStore.data.first()
         val isLoginIdentity = dataStore.loginSession.phoneNumber == phoneNumber
         val index = dataStore.otherUsersList.indexOfFirst { it.phoneNumber == phoneNumber }
-        val storedUniqueId = when {
-            isLoginIdentity -> dataStore.loginSession.uniqueId
-            index >= 0 -> dataStore.getOtherUsers(index).uniqueId
+        val storedDeviceId = when {
+            isLoginIdentity -> dataStore.loginSession.deviceId
+            index >= 0 -> dataStore.getOtherUsers(index).deviceId
             else -> ""
         }
-        if (storedUniqueId.isNotEmpty()) return storedUniqueId
-        val generated = randomUniqueId()
+        if (storedDeviceId.isNotEmpty()) return storedDeviceId
+        val generated = randomDeviceId()
         context.chaoxingDataStore.updateData { current ->
             if (current.loginSession.phoneNumber == phoneNumber) {
-                if (current.loginSession.uniqueId.isNotEmpty()) return@updateData current
+                if (current.loginSession.deviceId.isNotEmpty()) return@updateData current
                 return@updateData current.toBuilder()
-                    .setLoginSession(current.loginSession.toBuilder().setUniqueId(generated))
+                    .setLoginSession(current.loginSession.toBuilder().setDeviceId(generated))
                     .build()
             }
             val currentIndex =
                 current.otherUsersList.indexOfFirst { it.phoneNumber == phoneNumber }
-            if (currentIndex < 0 || current.getOtherUsers(currentIndex).uniqueId.isNotEmpty())
+            if (currentIndex < 0 || current.getOtherUsers(currentIndex).deviceId.isNotEmpty())
                 return@updateData current
             current.toBuilder().setOtherUsers(
                 currentIndex,
-                current.getOtherUsers(currentIndex).toBuilder().setUniqueId(generated)
+                current.getOtherUsers(currentIndex).toBuilder().setDeviceId(generated)
             ).build()
         }
         return generated
@@ -675,6 +676,20 @@ object ChaoxingDeviceInfoHelper {
             ).build()
         }
         return generated
+    }
+
+    suspend fun getOrRandomDeviceBrandAndModel(
+        context: Context,
+        phoneNumber: String
+    ): Pair<String, String> {
+        val deviceModel = getOrRandomDeviceModel(context, phoneNumber)
+        val brand =
+            if (context.chaoxingDataStore.data.first().loginSession.phoneNumber == phoneNumber) {
+                Build.BRAND ?: ""
+            } else {
+                brandForDeviceModel(deviceModel)
+            }
+        return brand to deviceModel
     }
 
     suspend fun getOrRandomDeviceCode(context: Context, phoneNumber: String): String {
@@ -721,6 +736,10 @@ object ChaoxingDeviceInfoHelper {
         }
     }
 
+    fun systemWebViewAgentTemplate(): String =
+        "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; {model} Build/${Build.ID}; wv) " +
+                "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/153.0.8010.36 Mobile Safari/537.36"
+
     fun overrideDeviceModel(userAgent: String, model: String): String =
         userAgent
             .replace(UA_DEVICE_SEGMENT, "(device:$model)")
@@ -736,17 +755,18 @@ object ChaoxingDeviceInfoHelper {
         versionName: String,
         versionCode: String,
         apiVersion: String,
-        uniqueId: String,
+        deviceId: String,
         isAzeroth: Boolean = false,
         language: String = "zh_CN"
     ): String {
         val channel = if (isAzeroth) UA_CHANNEL_AZEROTH else UA_CHANNEL_KALIMDOR
         val core = "(device:$deviceModel) Language/$language $packageName/" +
                 "ChaoXingStudy_${productId}_${versionName}" +
-                "_android_phone_${versionCode}_$apiVersion ($channel)_$uniqueId"
+                "_android_phone_${versionCode}_$apiVersion ($channel)_$deviceId"
+        val suffix = " $core"
         val schild = MessageDigest.getInstance("MD5")
-            .digest("(schild:$UA_SCHILD_SALT) $core".toByteArray())
+            .digest(("(schild:$UA_SCHILD_SALT)$suffix").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        return "$httpAgent (schild:$schild) $core"
+        return "$httpAgent (schild:$schild)$suffix"
     }
 }

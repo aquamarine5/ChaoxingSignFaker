@@ -76,6 +76,20 @@ object ChaoxingHttpRequesterPool {
         }
     }
 
+    fun getCachedClient(source: ChaoxingHttpRequester): ChaoxingHttpClient? =
+        (clients[source.phoneNumber] as? ChaoxingHttpClient)?.takeIf {
+            it.puid == source.puid && it.okHttpClient === source.okHttpClient
+        }
+
+    suspend fun cacheClient(source: ChaoxingHttpRequester, client: ChaoxingHttpClient) {
+        sessionsMutex.withLock {
+            val current = clients[source.phoneNumber]
+            if (current == null || current === source || current === client) {
+                clients[source.phoneNumber] = client
+            }
+        }
+    }
+
     suspend fun getClient(context: Context, phoneNumber: String): ChaoxingHttpClient {
         (clients[phoneNumber] as? ChaoxingHttpClient)?.let { return it }
         val requester = getRequester(context, phoneNumber)

@@ -17,7 +17,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationDetailEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
-import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedFaceInformation
+import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingUploadedImage
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.GetLocationDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 
@@ -55,25 +55,30 @@ class ChaoxingLocationSigner(
 
     suspend fun sign(
         signLocation: ChaoxingLocationSignEntity,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context,
         captchaValidate: String? = null
     ): Boolean =
         withContext(Dispatchers.IO) {
             if (isOldSignVersion) {
+                val requestLocation = signLocation.toRequestLocation()
                 return@withContext client.newCall(
                     Request.Builder().url(URL_SIGN_OLD)
+                        .header("Referer", getOriginPreSignUrl().toString())
+                        .header("Origin", "https://mobilelearn.chaoxing.com")
+                        .addWebViewXhrHeaders("*/*")
                         .post(
                             FormBody.Builder()
-                                .add("address", signLocation.address)
+                                .add("address", requestLocation.address)
                                 .add("activeId", destination.activeId.toString())
                                 .add("uid", client.puid.toString())
-                                .add("clientip", "")
-                                .add("useragent", "")
-                                .add("latitude", signLocation.randomizedLatitude.toString())
-                                .add("longitude", signLocation.randomizedLongitude.toString())
-                                .add("fid", "")
+                                .add("clientip", getSignInfo().getString("clientip").orEmpty())
+                                .add("useragent", webViewUserAgent)
+                                .add("latitude", requestLocation.latitude.toString())
+                                .add("longitude", requestLocation.longitude.toString())
+                                .add("fid", client.configuredFid.toString())
                                 .add("ifTiJiao", "1")
+                                .add("locationResult", buildLocationResult(requestLocation, context))
                                 .build()
                         ).build()
                 ).execute().use {
@@ -97,15 +102,16 @@ class ChaoxingLocationSigner(
                         .addQueryParameter("ifTiJiao", "1")
                         .addValidateQueryParameter(captchaValidate)
                         .addQueryParameter("deviceCode", client.deviceCode)
-                        .addQueryParameter("vpProbability", "-1")
+                        .addQueryParameter("vpProbability", "")
                         .addQueryParameter("vpStrategy", "")
-                        .addEnc2Parameter(signEnc2)
-                        .addLocationResultParameter(requestLocation)
                         .addFaceRecognitionParameter(
                             faceInformation,
                             context,
-                            isCourseIdParameterAdded = true
+                            isCourseIdParameterAdded = true,
+                            isIncludeFaceFailConfirmed = false
                         )
+                        .addLocationResultParameter(requestLocation, context)
+                        .addQueryParameter("faceFailConfirmed", "0")
                         .build()
             ).header(
                 "Referer", getOriginPreSignUrl().toString()
@@ -120,7 +126,7 @@ class ChaoxingLocationSigner(
     suspend fun signWithCaptcha(
         signLocation: ChaoxingLocationSignEntity,
         validateValue: String,
-        faceInformation: ChaoxingUploadedFaceInformation? = null,
+        faceInformation: ChaoxingUploadedImage? = null,
         context: Context
     ) = sign(signLocation, faceInformation, context, validateValue)
 
