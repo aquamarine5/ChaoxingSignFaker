@@ -86,14 +86,15 @@ object ChaoxingIMHelper {
             httpClient.newCall(
                 Request.Builder().url(URL_EASEMOB_IM_TOKEN)
                     .post(
-                        FormBody.Builder()
-                            .add("grant_type", "password")
-                            .add(
+                        JSONObject()
+                            .fluentPut("grant_type", "password")
+                            .fluentPut(
                                 "password",
                                 desDecrypt(httpClient.userEntity.imEncryptedPassword)
                             )
-                            .add("username", httpClient.userEntity.uid.toString())
-                            .build()
+                            .fluentPut("username", httpClient.userEntity.uid)
+                            .toJSONString()
+                            .toRequestBody("application/json; charset=utf-8".toMediaType())
                     )
                     .header("User-Agent", USER_AGENT_EASEMOB)
                     .build()

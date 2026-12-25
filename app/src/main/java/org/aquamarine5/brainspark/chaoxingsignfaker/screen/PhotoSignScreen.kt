@@ -656,7 +656,8 @@ fun PhotoSignScreen(
                                                     }) {
                                                         Icon(
                                                             painterResource(R.drawable.ic_image),
-                                                            null
+                                                            null,
+                                                            modifier = Modifier.size(24.dp)
                                                         )
                                                     }
                                                     if (isShowDialog) SnackbarAlertDialog(

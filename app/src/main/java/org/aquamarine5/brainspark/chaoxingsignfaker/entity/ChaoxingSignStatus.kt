@@ -8,7 +8,9 @@ package org.aquamarine5.brainspark.chaoxingsignfaker.entity
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -116,7 +118,11 @@ data class ChaoxingSignStatus(
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
                             onRetry()
                         }) {
-                            Icon(painterResource(R.drawable.ic_refresh_rounded), null)
+                            Icon(
+                                painterResource(R.drawable.ic_refresh_rounded),
+                                null,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                     if (detailDialogException != null)
                         IconButton(onClick = {
@@ -125,9 +131,12 @@ data class ChaoxingSignStatus(
                         }) {
                             Icon(
                                 painterResource(R.drawable.ic_circle_question_mark),
-                                "查看详情"
+                                "查看详情",
+                                modifier = Modifier.size(24.dp)
                             )
                         }
+                    if (onRetry != null || detailDialogException != null)
+                        Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         error.value, color = when (error.value) {
                             "您已签到过了" -> {

@@ -10,6 +10,7 @@ import android.content.Context
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingDeviceInfoHelper
@@ -47,6 +48,7 @@ class ChaoxingGestureSigner(
                 " XWEB/1530000 MicroMessenger/8.0.56.2800(0x2800383D) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
     }
 
+    @Deprecated("微信网页获取手势码的旧方法已失效")
     suspend fun getGestureSignCode(): String = withContext(Dispatchers.IO) {
         if (isOldSignVersion) return@withContext ""
         client.newCall(
@@ -104,11 +106,30 @@ class ChaoxingGestureSigner(
         context: Context
     ): Boolean = withContext(Dispatchers.IO) {
         if (isOldSignVersion) {
-            return@withContext client.newCall(
-                Request.Builder().url(
-                    buildOldSignUrlBuilder().build()
+            val request = Request.Builder().url(
+                URL_SIGN_OLD.newBuilder()
+                    .addQueryParameter("activeId", activeId.toString())
+                    .addQueryParameter("uid", client.puid.toString())
+                    .addQueryParameter("clientip", "")
+                    .addQueryParameter("useragent", webViewUserAgent)
+                    .addQueryParameter("latitude", "-1")
+                    .addQueryParameter("longitude", "-1")
+                    .addQueryParameter("fid", client.configuredFid.toString())
+                    .addQueryParameter("signCode", gestureOrderCode)
+                    .addQueryParameter("location", "")
+                    .addQueryParameter("address", "")
+                    .build()
+            ).header(
+                "Referer", getOriginPreSignUrl().toString()
+            ).header(
+                "Origin", "https://mobilelearn.chaoxing.com"
+            ).addWebViewXhrHeaders("*/*")
+                .post(
+                    FormBody.Builder()
+                        .add("locationResult", "")
+                        .build()
                 ).build()
-            ).execute().use {
+            return@withContext client.newCall(request).execute().use {
                 it.checkResponseThrowException()
                 return@use it.checkSignResult()
             }

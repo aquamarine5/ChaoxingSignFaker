@@ -199,7 +199,9 @@ class ChaoxingPhotoSigner(
 
     suspend fun ifPhotoRequiredLogin(): Pair<Boolean, ChaoxingSignOutEntity> {
         val json = getSignInfo()
-        return Pair(json.getInteger("ifphoto") == 1, getSignoffEntity(json))
+        val isPhotoRequired =
+            if (isOldSignVersion) true else json.getInteger("ifphoto") == 1
+        return Pair(isPhotoRequired, getSignoffEntity(json))
     }
 
     override val notSignedPageMarkers: List<String> =
