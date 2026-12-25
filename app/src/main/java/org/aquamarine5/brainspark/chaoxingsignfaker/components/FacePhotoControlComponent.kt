@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -40,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +60,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,10 +76,12 @@ import com.attafitamim.krop.ui.ButtonsBar
 import com.attafitamim.krop.ui.ImageCropperDialog
 import com.attafitamim.krop.ui.LocalVerticalControls
 import com.attafitamim.krop.ui.isVerticalPickerControls
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequesterPool
@@ -110,20 +113,31 @@ fun FacePhotoControlComponent(
     }
     var isLoading by remember(phoneNumber) { mutableStateOf(true) }
     var removingObjectIds by remember(phoneNumber) { mutableStateOf(emptySet<String>()) }
-    var inspectedObjectId by remember { mutableStateOf<String?>(null) }
-    var requestedDeleteObjectId by remember { mutableStateOf<String?>(null) }
+    var inspectedObjectId by remember(phoneNumber) { mutableStateOf<String?>(null) }
+    var requestedDeleteObjectId by remember(phoneNumber) { mutableStateOf<String?>(null) }
+    var missingObjectIds by remember(phoneNumber) { mutableStateOf(emptySet<String>()) }
     val deleteMutex = remember(phoneNumber) { Mutex() }
 
     suspend fun reload() {
-        records = context.chaoxingDataStore.data.first()
+        val loadedRecords = context.chaoxingDataStore.data.first()
             .faceRecognitionConfiguresMap[phoneNumber]
             ?.imagesList.orEmpty().take(ChaoxingFaceHelper.MAX_FACE_IMAGES)
+        missingObjectIds = withContext(Dispatchers.IO) {
+            loadedRecords.map { it.objectId }.filterTo(mutableSetOf()) { objectId ->
+                objectId.isBlank() || runCatching {
+                    val faceImageFile = ChaoxingFaceHelper.getFaceImageFile(context, objectId)
+                    !faceImageFile.isFile || faceImageFile.length() == 0L
+                }.getOrDefault(true)
+            }
+        }
+        records = loadedRecords
     }
 
     fun delete(
         record: ChaoxingFaceRecognitionImage
     ) {
         if (record.objectId in removingObjectIds) return
+        val isMissingImageRecord = record.objectId in missingObjectIds
         removingObjectIds = removingObjectIds + record.objectId
         requestedDeleteObjectId = null
         coroutineScope.launch {
@@ -136,12 +150,15 @@ fun FacePhotoControlComponent(
                     )
                     reload()
                 }.onSuccess {
-                    snackbarHost.displaySnackbar("人脸照片删除成功", coroutineScope)
+                    snackbarHost.displaySnackbar(
+                        if (isMissingImageRecord) "缺失记录已移除" else "人脸照片删除成功",
+                        coroutineScope,
+                    )
                 }.onFailure {
                     it.snackbarReport(
                         snackbarHost,
                         coroutineScope,
-                        "删除人脸照片失败",
+                        if (isMissingImageRecord) "移除缺失记录失败" else "删除人脸照片失败",
                         hapticFeedback,
                     )
                 }
@@ -310,6 +327,7 @@ fun FacePhotoControlComponent(
     requestedDeleteObjectId?.let { objectId ->
         val record = records.firstOrNull { it.objectId == objectId }
         if (record != null) {
+            val isMissingImageRecord = record.objectId in missingObjectIds
             SnackbarAlertDialog(
                 onDismissRequest = { requestedDeleteObjectId = null },
                 icon = {
@@ -320,20 +338,24 @@ fun FacePhotoControlComponent(
                         modifier = Modifier.size(40.dp),
                     )
                 },
-                title = { Text("是否删除照片？") },
+                title = { Text(if (isMissingImageRecord) "是否移除缺失记录？" else "是否删除照片？") },
                 text = {
                     CommonCardTip(
                         icon = R.drawable.ic_triangle_alert,
                         containerColor = Orange,
                         contentColor = Color.Black,
-                        text = "在此删除照片并不会在其他已经导入你的人脸识别照片的设备上一并删除。"
+                        text = if (isMissingImageRecord) {
+                            "该记录对应的本机文件已缺失，删除后仅移除这条记录。"
+                        } else {
+                            "在此删除照片并不会在其他已经导入你的人脸识别照片的设备上一并删除。"
+                        },
                     )
                 },
                 confirmButton = {
                     Button(onClick = {
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
                         delete(record)
-                    }) { Text("删除") }
+                    }) { Text(if (isMissingImageRecord) "移除" else "删除") }
                 },
                 dismissButton = {
                     OutlinedButton(onClick = {
@@ -357,7 +379,9 @@ fun FacePhotoControlComponent(
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("已保存 ${records.size}/${ChaoxingFaceHelper.MAX_FACE_IMAGES} 张")
+                Text(
+                    "本机有文件 ${records.count { it.objectId !in missingObjectIds }} 张，记录 ${records.size}/${ChaoxingFaceHelper.MAX_FACE_IMAGES}"
+                )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(
                         items = records,
@@ -382,11 +406,28 @@ fun FacePhotoControlComponent(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.clickable {
                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                    inspectedObjectId = displayedRecord.objectId
+                                    if (displayedRecord.objectId in missingObjectIds) {
+                                        requestedDeleteObjectId = displayedRecord.objectId
+                                    } else inspectedObjectId = displayedRecord.objectId
                                 },
                             ) {
-                                AsyncImage(
-                                    model = remember(displayedRecord.objectId) {
+                                if (displayedRecord.objectId in missingObjectIds) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .width(110.dp)
+                                            .aspectRatio(3f / 4f)
+                                            .padding(10.dp),
+                                    ) {
+                                        Text(
+                                            "本机文件缺失，点此移除记录",
+                                            color = Color.Gray,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                } else AsyncImage(
+                                    model = remember(phoneNumber, displayedRecord.objectId) {
                                         ChaoxingFaceHelper.getFaceImageFile(
                                             context,
                                             displayedRecord.objectId
@@ -412,7 +453,7 @@ fun FacePhotoControlComponent(
                 }
             }
         }
-        val isPhotoReachLimited by remember { derivedStateOf { records.size >= ChaoxingFaceHelper.MAX_FACE_IMAGES } }
+        val isPhotoReachLimited = records.size >= ChaoxingFaceHelper.MAX_FACE_IMAGES
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             SegmentedButton(
                 selected = false,
