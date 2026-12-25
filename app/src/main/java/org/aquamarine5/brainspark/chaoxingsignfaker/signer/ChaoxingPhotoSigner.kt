@@ -11,6 +11,7 @@ import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingActivityHelper.NO_SIGN_OFF_EVENT
@@ -128,13 +129,21 @@ class ChaoxingPhotoSigner(
             if (isOldSignVersion) {
                 return@withContext client.newCall(
                     Request.Builder().url(
-                        buildOldSignUrlBuilder()
-                            .addQueryParameter("useragent", "")
+                        URL_SIGN_OLD.newBuilder()
+                            .addQueryParameter("activeId", activeId.toString())
+                            .addQueryParameter("uid", client.puid.toString())
+                            .addQueryParameter(
+                                "clientip",
+                                getSignInfo().getString("clientip").orEmpty()
+                            )
+                            .addQueryParameter("useragent", webViewUserAgent)
                             .addQueryParameter("latitude", "-1")
                             .addQueryParameter("longitude", "-1")
-                            .addQueryParameter("fid", "0")
+                            .addQueryParameter("fid", client.configuredFid.toString())
                             .build()
-                    ).get().build()
+                    ).header(
+                        "Referer", getOriginPreSignUrl().toString()
+                    ).addWebViewXhrHeaders("*/*").get().build()
                 ).execute().use {
                     it.checkResponseThrowException()
                     return@use it.checkSignResult()
@@ -158,15 +167,23 @@ class ChaoxingPhotoSigner(
         withContext(Dispatchers.IO) {
             if (isOldSignVersion) {
                 return@withContext client.newCall(
-                    Request.Builder().url(
-                        buildOldSignUrlBuilder()
-                            .addQueryParameter("useragent", "")
-                            .addQueryParameter("latitude", "-1")
-                            .addQueryParameter("longitude", "-1")
-                            .addQueryParameter("fid", "0")
-                            .addQueryParameter("objectId", uploadedImage.objectId)
-                            .build()
-                    ).get().build()
+                    Request.Builder().url(URL_SIGN_OLD)
+                        .header("Referer", getOriginPreSignUrl().toString())
+                        .header("Origin", "https://mobilelearn.chaoxing.com")
+                        .addWebViewXhrHeaders("*/*")
+                        .post(
+                            FormBody.Builder()
+                                .add("activeId", activeId.toString())
+                                .add("uid", client.puid.toString())
+                                .add("clientip", getSignInfo().getString("clientip").orEmpty())
+                                .add("useragent", "")
+                                .add("latitude", "-1")
+                                .add("longitude", "-1")
+                                .add("fid", client.configuredFid.toString())
+                                .add("objectId", uploadedImage.objectId)
+                                .add("photoResult", buildPhotoResult(uploadedImage, context))
+                                .build()
+                        ).build()
                 ).execute().use {
                     it.checkResponseThrowException()
                     return@use it.checkSignResult()
@@ -199,9 +216,7 @@ class ChaoxingPhotoSigner(
 
     suspend fun ifPhotoRequiredLogin(): Pair<Boolean, ChaoxingSignOutEntity> {
         val json = getSignInfo()
-        val isPhotoRequired =
-            if (isOldSignVersion) true else json.getInteger("ifphoto") == 1
-        return Pair(isPhotoRequired, getSignoffEntity(json))
+        return Pair(json.getInteger("ifphoto") == 1, getSignoffEntity(json))
     }
 
     override val notSignedPageMarkers: List<String> =

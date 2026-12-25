@@ -266,20 +266,38 @@ object ChaoxingSignHelper {
                 }
             }
             when {
-                pageBody.contains("拍照") -> PhotoSignDestination(
+                pageBody.contains("CLIENT_CHOOSE_IMAGE") -> PhotoSignDestination(
                     activeId, classId, courseId, "", null, null, false,
                     isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
                 )
 
-                pageBody.contains("位置") -> GetLocationDestination(
+                pageBody.contains("paramAddress") && pageBody.contains("ifTiJiao") ->
+                    GetLocationDestination(
+                        activeId, classId, courseId, "", null, null, false,
+                        isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
+                    )
+
+                pageBody.contains("CLIENT_BARCODE_SCANNER") -> QRCodeSignDestination(
                     activeId, classId, courseId, "", null, null, false,
                     isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
                 )
 
-                pageBody.contains("二维码") -> QRCodeSignDestination(
+                pageBody.contains("gesturepwd") -> GestureSignDestination(
                     activeId, classId, courseId, "", null, null, false,
                     isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
                 )
+
+                pageBody.contains("签到码") && pageBody.contains("signCode") ->
+                    PasswordSignDestination(
+                        activeId, classId, courseId, "", null, null, false,
+                        isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
+                    )
+
+                pageBody.contains("id=\"status\"") && pageBody.contains("stuSignajax") ->
+                    PhotoSignDestination(
+                        activeId, classId, courseId, "", null, null, false,
+                        isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
+                    )
 
                 else -> GestureSignDestination(
                     activeId, classId, courseId, "", null, null, false,

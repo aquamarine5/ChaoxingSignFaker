@@ -12,6 +12,7 @@ import com.alibaba.fastjson2.JSONObject
 import com.google.mlkit.vision.barcode.common.Barcode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingActivityHelper.NO_SIGN_OFF_EVENT
@@ -41,6 +42,14 @@ class ChaoxingQRCodeSigner(
 ) {
     companion object {
         private const val SIGNIN_PREFIX = "SIGNIN:"
+        private val URL_LEGACY_SIGN_DETAIL =
+            "https://mobilelearn.chaoxing.com/sign/getSignDetail".toHttpUrl()
+
+        private fun String.toLegacyQRCodeValue(): String {
+            val value = trim().substringBefore("-")
+            return if (value.contains(':')) value.substringAfterLast('=')
+            else value.substringBefore('|')
+        }
 
         private fun String.toSignParameterMap(): Map<String, String> =
             removePrefix(SIGNIN_PREFIX).substringBefore("-")
@@ -66,15 +75,29 @@ class ChaoxingQRCodeSigner(
                     enc
                 )
             }
-            val url = rawValue.toHttpUrlOrNull() ?: throw QRCodeParseException(rawValue)
-            val enc = url.queryParameter("enc")?.takeIf { it.isNotBlank() }
-                ?: throw QRCodeParseException(rawValue)
-            return ChaoxingQRCodeParseResult(
-                url.queryParameter("id")?.toLongOrNull()
-                    ?: url.queryParameter("aid")?.toLongOrNull(),
-                url.queryParameter("c")?.takeIf { it.isNotBlank() },
-                enc
-            )
+            val url = rawValue.toHttpUrlOrNull()
+            if (url != null) {
+                val ewnCode = url.queryParameter("ewnCode")?.takeIf { it.isNotBlank() }
+                val ewnActiveId = url.queryParameter("activeId")?.toLongOrNull()
+                if (ewnCode != null && ewnActiveId != null) {
+                    return ChaoxingQRCodeParseResult(ewnActiveId, ewnCode, ewnCode)
+                }
+                val enc = url.queryParameter("enc")?.takeIf { it.isNotBlank() }
+                val code = (url.queryParameter("c") ?: url.queryParameter("code")
+                    ?: url.queryParameter("id"))?.takeIf { it.isNotBlank() }
+                if (enc == null && code == null) throw QRCodeParseException(rawValue)
+                return ChaoxingQRCodeParseResult(
+                    url.queryParameter("id")?.toLongOrNull()
+                        ?: url.queryParameter("aid")?.toLongOrNull()
+                        ?: url.queryParameter("activeId")?.toLongOrNull(),
+                    code,
+                    enc
+                )
+            }
+            val code = rawValue.toLegacyQRCodeValue()
+            if (code.isBlank()) throw QRCodeParseException(rawValue)
+            val aid = if (rawValue.contains('-')) null else code.toLongOrNull()
+            return ChaoxingQRCodeParseResult(aid, code, null)
         }
     }
 
@@ -85,10 +108,28 @@ class ChaoxingQRCodeSigner(
         ChaoxingParseDataException("二维码已过期", throwable)
 
     suspend fun isQRCodeExpired(parseResult: ChaoxingQRCodeParseResult): Boolean? {
-        val code = parseResult.code ?: return null
+        val code = if (isOldSignVersion) parseResult.code ?: parseResult.enc
+        else parseResult.code
+        if (code == null) return null
         val activePrimaryId = parseResult.aid ?: activeId
         return withContext(Dispatchers.IO) {
             runCatching {
+                if (isOldSignVersion) {
+                    if (parseResult.aid != null && parseResult.aid != activeId) return@runCatching true
+                    if (code == activeId.toString()) return@runCatching false
+                    return@runCatching client.newCall(
+                        Request.Builder().get().url(
+                            URL_LEGACY_SIGN_DETAIL.newBuilder()
+                                .addQueryParameter("id", activeId.toString())
+                                .build()
+                        ).header("Referer", getOriginPreSignUrl().toString())
+                            .addWebViewXhrHeaders("application/json, text/javascript, */*; q=0.01")
+                            .build()
+                    ).execute().use {
+                        it.checkResponseThrowException()
+                        JSONObject.parseObject(it.body.string()).getString("signCode") != code
+                    }
+                }
                 client.newCall(
                     Request.Builder().get().url(
                         URL_SIGN_DETAIL.newBuilder()
@@ -137,14 +178,21 @@ class ChaoxingQRCodeSigner(
             if (isOldSignVersion) {
                 return@withContext client.newCall(
                     Request.Builder().url(
-                        buildOldSignUrlBuilder()
-                            .apply { if (enc != null) addQueryParameter("enc", enc) }
-                            .addQueryParameter("useragent", "")
+                        URL_SIGN_OLD.newBuilder()
+                            .addQueryParameter("activeId", activeId.toString())
+                            .addQueryParameter("uid", client.puid.toString())
+                            .addQueryParameter(
+                                "clientip",
+                                getSignInfo().getString("clientip").orEmpty()
+                            )
+                            .addQueryParameter("useragent", webViewUserAgent)
                             .addQueryParameter("latitude", "-1")
                             .addQueryParameter("longitude", "-1")
-                            .addQueryParameter("fid", "0")
+                            .addQueryParameter("fid", client.configuredFid.toString())
                             .build()
-                    ).build()
+                    ).header(
+                        "Referer", getOriginPreSignUrl().toString()
+                    ).addWebViewXhrHeaders("*/*").get().build()
                 ).execute().use {
                     it.checkResponseThrowException()
                     return@use it.checkSignResult(position)

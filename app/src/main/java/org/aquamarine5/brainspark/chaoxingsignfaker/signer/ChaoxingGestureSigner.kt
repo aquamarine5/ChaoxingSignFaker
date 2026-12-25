@@ -106,18 +106,28 @@ class ChaoxingGestureSigner(
         context: Context
     ): Boolean = withContext(Dispatchers.IO) {
         if (isOldSignVersion) {
+            val signInfo = getSignInfo()
+            val requestLocation = position
+                ?.takeIf { signInfo.getInteger("ifopenAddress") == 1 }
+                ?.toRequestLocation()
             val request = Request.Builder().url(
                 URL_SIGN_OLD.newBuilder()
                     .addQueryParameter("activeId", activeId.toString())
                     .addQueryParameter("uid", client.puid.toString())
-                    .addQueryParameter("clientip", "")
+                    .addQueryParameter("clientip", signInfo.getString("clientip").orEmpty())
                     .addQueryParameter("useragent", webViewUserAgent)
-                    .addQueryParameter("latitude", "-1")
-                    .addQueryParameter("longitude", "-1")
+                    .addQueryParameter("latitude", requestLocation?.latitude?.toString() ?: "-1")
+                    .addQueryParameter("longitude", requestLocation?.longitude?.toString() ?: "-1")
                     .addQueryParameter("fid", client.configuredFid.toString())
                     .addQueryParameter("signCode", gestureOrderCode)
-                    .addQueryParameter("location", "")
-                    .addQueryParameter("address", "")
+                    .apply {
+                        if (requestLocation == null) {
+                            addQueryParameter("location", "")
+                        } else {
+                            addLocationParameter(requestLocation, false)
+                        }
+                    }
+                    .addQueryParameter("address", requestLocation?.address.orEmpty())
                     .build()
             ).header(
                 "Referer", getOriginPreSignUrl().toString()
@@ -126,7 +136,10 @@ class ChaoxingGestureSigner(
             ).addWebViewXhrHeaders("*/*")
                 .post(
                     FormBody.Builder()
-                        .add("locationResult", "")
+                        .add(
+                            "locationResult",
+                            requestLocation?.let { buildLocationResult(it, context) }.orEmpty()
+                        )
                         .build()
                 ).build()
             return@withContext client.newCall(request).execute().use {

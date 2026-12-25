@@ -61,19 +61,24 @@ class ChaoxingLocationSigner(
     ): Boolean =
         withContext(Dispatchers.IO) {
             if (isOldSignVersion) {
+                val requestLocation = signLocation.toRequestLocation()
                 return@withContext client.newCall(
                     Request.Builder().url(URL_SIGN_OLD)
+                        .header("Referer", getOriginPreSignUrl().toString())
+                        .header("Origin", "https://mobilelearn.chaoxing.com")
+                        .addWebViewXhrHeaders("*/*")
                         .post(
                             FormBody.Builder()
-                                .add("address", signLocation.address)
+                                .add("address", requestLocation.address)
                                 .add("activeId", destination.activeId.toString())
                                 .add("uid", client.puid.toString())
-                                .add("clientip", "")
-                                .add("useragent", "")
-                                .add("latitude", signLocation.randomizedLatitude.toString())
-                                .add("longitude", signLocation.randomizedLongitude.toString())
-                                .add("fid", "")
+                                .add("clientip", getSignInfo().getString("clientip").orEmpty())
+                                .add("useragent", webViewUserAgent)
+                                .add("latitude", requestLocation.latitude.toString())
+                                .add("longitude", requestLocation.longitude.toString())
+                                .add("fid", client.configuredFid.toString())
                                 .add("ifTiJiao", "1")
+                                .add("locationResult", buildLocationResult(requestLocation, context))
                                 .build()
                         ).build()
                 ).execute().use {

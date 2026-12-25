@@ -98,6 +98,12 @@ abstract class ChaoxingSigner(
         private val PRIMARY_ATTEND_STATUS_PATTERN =
             """"primaryAttend"\s*:\s*\{[^{}]*?"status"\s*:\s*(\d+)""".toRegex()
         private val SIGN_STATUS_PATTERN = """signstatus\s*=\s*(\d+)""".toRegex()
+        private val LEGACY_INPUT_PATTERN = """<input\b[^>]*>""".toRegex(RegexOption.IGNORE_CASE)
+        private val LEGACY_INPUT_ID_PATTERN = """\bid\s*=\s*["']([^"']+)["']""".toRegex(RegexOption.IGNORE_CASE)
+        private val LEGACY_INPUT_VALUE_PATTERN =
+            """\bvalue\s*=\s*["']([^"']*)["']""".toRegex(RegexOption.IGNORE_CASE)
+        private val LEGACY_CLIENT_IP_PATTERN =
+            """\bvar\s+ip\s*=\s*["']([^"']*)["']""".toRegex()
 
         fun buildOldPreSignUrl(
             activeId: Long,
@@ -388,7 +394,10 @@ abstract class ChaoxingSigner(
 
     protected fun getPreSignUrl(): HttpUrl = buildPreSignUrl()
 
-    internal fun getOriginPreSignUrl(): HttpUrl = buildPreSignUrl().toOriginSignHost()
+    internal fun getOriginPreSignUrl(): HttpUrl =
+        if (isOldSignVersion) {
+            buildOldPreSignUrl(activeId, chatId, client.puid, classId, courseId).toOriginSignHost()
+        } else buildPreSignUrl().toOriginSignHost()
 
     private fun buildPreSignUrl(): HttpUrl = URL_PERSIGN.newBuilder()
         .addQueryParameter("courseId", courseId.toString())
@@ -450,6 +459,28 @@ abstract class ChaoxingSigner(
         )
 
     protected open val notSignedPageMarkers: List<String> = emptyList()
+
+    private fun parseLegacySignInfo(response: String): JSONObject {
+        val result = JSONObject()
+        LEGACY_INPUT_PATTERN.findAll(response).forEach { input ->
+            val element = input.value
+            val id = LEGACY_INPUT_ID_PATTERN.find(element)?.groupValues?.getOrNull(1)
+            if (!id.isNullOrBlank()) {
+                val value = LEGACY_INPUT_VALUE_PATTERN.find(element)?.groupValues?.getOrNull(1)
+                    .orEmpty()
+                result[id] = value
+            }
+        }
+        result["ifphoto"] = if (response.contains("CLIENT_CHOOSE_IMAGE")) 1 else 0
+        result["ifopenAddress"] = when {
+            result.containsKey("ifopenAddress") -> result.getIntValue("ifopenAddress")
+            response.contains("CLIENT_USER_LOCATION") && response.contains("paramAddress") -> 1
+            else -> 0
+        }
+        result["clientip"] = LEGACY_CLIENT_IP_PATTERN.find(response)?.groupValues?.getOrNull(1)
+            .orEmpty()
+        return result
+    }
 
     private fun extractIntStatus(response: String, pattern: Regex): Int? =
         pattern.find(response)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -562,6 +593,7 @@ abstract class ChaoxingSigner(
     ): ChaoxingSignActivityStatus = response.use {
         it.checkResponseThrowException()
         val body = it.body.string()
+        if (isOldSignVersion) storageSignInfo = parseLegacySignInfo(body)
         if (it.code == 302 || body.contains("校验失败，未查询到活动数据")) {
             throw SignActivityNoPermissionException()
         }
@@ -651,7 +683,7 @@ abstract class ChaoxingSigner(
         return addLocationDataParameter(position ?: return this, "location", isMockData)
     }
 
-    private suspend fun buildLocationResult(
+    protected suspend fun buildLocationResult(
         position: ChaoxingLocationSignEntity,
         context: Context
     ): String {
