@@ -118,6 +118,7 @@ fun FacePhotoControlComponent(
     var missingObjectIds by remember(phoneNumber) { mutableStateOf(emptySet<String>()) }
     val deleteMutex = remember(phoneNumber) { Mutex() }
 
+    var missing by remember(phoneNumber) { mutableStateOf(emptySet<String>()) }
     suspend fun reload() {
         val loadedRecords = context.chaoxingDataStore.data.first()
             .faceRecognitionConfiguresMap[phoneNumber]
