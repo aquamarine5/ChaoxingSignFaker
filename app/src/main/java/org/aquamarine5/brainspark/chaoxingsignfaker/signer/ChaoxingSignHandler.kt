@@ -345,6 +345,7 @@ class ChaoxingSignHandler<in T>(
     ) {
         var isCaptchaSigning = false
         var isCaptchaResolvedByModel = false
+        var isAnyFailed = false
         storedValue = value
         val selfPhoneNumber = ChaoxingHttpClient.instance!!.phoneNumber
         coroutineScope.launch {
@@ -364,7 +365,7 @@ class ChaoxingSignHandler<in T>(
                     else
                         signStatus[0].success()
                     if (otherUserSessionList.all { it == null }) {
-                        onAllSigningFinished(true)
+                        onAllSigningFinished(!isAnyFailed)
                     }
                     onSigningFinished(value, ChaoxingHttpClient.instance!!.name, false)
                 }.onFailure { throwable ->
@@ -375,6 +376,7 @@ class ChaoxingSignHandler<in T>(
                         selfPhoneNumber,
                         throwable is ChaoxingFaceSignException
                     )
+                    isAnyFailed = true
                     signStatus[0].failed(throwable)
                     throwable.ifShouldDeselect {
                         userSelections[0] = false
@@ -415,7 +417,7 @@ class ChaoxingSignHandler<in T>(
                             )
                         }
                         if (otherUserSessionList.all { it == null }) {
-                            onAllSigningFinished(userSelections.all { !it })
+                            onAllSigningFinished(false)
                         }
                     }
                 }
@@ -445,7 +447,7 @@ class ChaoxingSignHandler<in T>(
                             index
                         )
                     ) {
-                        onAllSigningFinished(true)
+                        onAllSigningFinished(!isAnyFailed)
                     }
                     onSigningFinished(value, session.name, true)
                 }.onFailure { it ->
@@ -471,6 +473,7 @@ class ChaoxingSignHandler<in T>(
                     it.ifShouldDeselect {
                         userSelections[index + 1] = false
                     }
+                    isAnyFailed = true
                     signStatus[index + 1].failed(it)
                     if (it is QRCodeExpiredException) {
                         for (i in (index + 1)..<otherUserSessionList.size) {
@@ -500,7 +503,7 @@ class ChaoxingSignHandler<in T>(
                         return@launch
                     } else {
                         if (otherUserSessionList.checkIsLast(index)) {
-                            onAllSigningFinished(userSelections.all { !it })
+                            onAllSigningFinished(false)
                         }
                     }
                 }
