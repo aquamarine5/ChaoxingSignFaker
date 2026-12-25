@@ -34,15 +34,16 @@ open class ChaoxingHttpRequester internal constructor(
     var deviceCode: String,
     initialConfiguredFid: Int,
     internal val otherUserSession: ChaoxingOtherUserSession? = null,
-    internal val sessionUniqueId: String,
+    internal val sessionDeviceId: String,
     internal val sessionDeviceModel: String,
 ) {
     val userAgent: String
-        get() = chaoxingClientInfo.resolveUserAgent(sessionUniqueId, sessionDeviceModel)
+        get() = chaoxingClientInfo.resolveNativeUserAgent(sessionDeviceId, sessionDeviceModel)
 
     var configuredFid by Snapshot.withMutableSnapshot { mutableIntStateOf(initialConfiguredFid) }
         protected set
 
+    @Deprecated("Use uploadImageV2 instead")
     var storageCloudToken: String? = null
 
     private val routedHttpClient: OkHttpClient by lazy {
@@ -82,6 +83,8 @@ open class ChaoxingHttpRequester internal constructor(
     }
 
     suspend fun toChaoxingHttpClient(context: Context): ChaoxingHttpClient {
+        (this as? ChaoxingHttpClient)?.let { return it }
+        ChaoxingHttpRequesterPool.getCachedClient(this)?.let { return it }
         val (userEntity, puid) = ChaoxingHttpClient.getInfoWithIdentity(
             okHttpClient,
             context,
@@ -120,16 +123,18 @@ open class ChaoxingHttpRequester internal constructor(
                 }.build()
             }
         }
-        return ChaoxingHttpClient(
+        val createdClient = ChaoxingHttpClient(
             userEntity = userEntity,
             name = userEntity.name,
             puid = puid,
             deviceCode = deviceCode,
             initialConfiguredFid = effectiveConfiguredFid,
             okHttpClient = okHttpClient,
-            sessionUniqueId = sessionUniqueId,
+            sessionDeviceId = sessionDeviceId,
             sessionDeviceModel = sessionDeviceModel,
         )
+        ChaoxingHttpRequesterPool.cacheClient(this, createdClient)
+        return ChaoxingHttpRequesterPool.getCachedClient(this) ?: createdClient
     }
 
     companion object {
@@ -224,8 +229,8 @@ open class ChaoxingHttpRequester internal constructor(
             session: ChaoxingOtherUserSession,
             context: Context,
         ): ChaoxingHttpRequester {
-            val sessionUniqueId =
-                ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, session.phoneNumber)
+            val sessionDeviceId =
+                ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, session.phoneNumber)
             val sessionDeviceModel =
                 ChaoxingDeviceInfoHelper.getOrRandomDeviceModel(context, session.phoneNumber)
             val baseClient = ChaoxingHttpClient.instance?.okHttpClient ?: OkHttpClient()
@@ -235,13 +240,14 @@ open class ChaoxingHttpRequester internal constructor(
                         chain.request().run {
                             val currentUserAgent = header("User-Agent")
                             if (currentUserAgent == null ||
-                                currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) ||
+                                (currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) &&
+                                    !currentUserAgent.startsWith("Mozilla/5.0")) ||
                                 currentUserAgent == ChaoxingHttpClient.instance?.userAgent
                             ) {
                                 newBuilder().header(
                                     "User-Agent",
-                                    chaoxingClientInfo.resolveUserAgent(
-                                        sessionUniqueId,
+                                    chaoxingClientInfo.resolveNativeUserAgent(
+                                        sessionDeviceId,
                                         sessionDeviceModel
                                     )
                                 ).build()
@@ -276,7 +282,7 @@ open class ChaoxingHttpRequester internal constructor(
                 session.resolveDeviceCode(context),
                 resolvedFid,
                 session,
-                sessionUniqueId,
+                sessionDeviceId,
                 sessionDeviceModel,
             )
         }
@@ -286,8 +292,8 @@ open class ChaoxingHttpRequester internal constructor(
             context: Context,
         ): ChaoxingHttpRequester {
             val session = dataStore.loginSession
-            val sessionUniqueId = session.phoneNumber.takeIf { it.isNotEmpty() }
-                ?.let { ChaoxingDeviceInfoHelper.getOrRandomUniqueId(context, it) }
+            val sessionDeviceId = session.phoneNumber.takeIf { it.isNotEmpty() }
+                ?.let { ChaoxingDeviceInfoHelper.getOrRandomDeviceId(context, it) }
                 .orEmpty()
             val sessionDeviceModel = ChaoxingDeviceInfoHelper.localDeviceModel()
             val okHttpClient = OkHttpClient.Builder().cookieJar(ChaoxingHttpCookieJar())
@@ -296,13 +302,14 @@ open class ChaoxingHttpRequester internal constructor(
                         chain.request().run {
                             val currentUserAgent = header("User-Agent")
                             if (currentUserAgent == null ||
-                                currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) ||
+                                (currentUserAgent.contains("/ChaoxingStudy_", ignoreCase = true) &&
+                                    !currentUserAgent.startsWith("Mozilla/5.0")) ||
                                 currentUserAgent == ChaoxingHttpClient.instance?.userAgent
                             ) {
                                 newBuilder().header(
                                     "User-Agent",
-                                    chaoxingClientInfo.resolveUserAgent(
-                                        sessionUniqueId,
+                                    chaoxingClientInfo.resolveNativeUserAgent(
+                                        sessionDeviceId,
                                         sessionDeviceModel
                                     )
                                 ).build()
@@ -333,7 +340,7 @@ open class ChaoxingHttpRequester internal constructor(
                 session.deviceCode.takeIf { it.isNotEmpty() }
                     ?: ChaoxingDeviceInfoHelper.getCachedLocalMachineDeviceCode(context),
                 resolvedFid,
-                sessionUniqueId = sessionUniqueId,
+                sessionDeviceId = sessionDeviceId,
                 sessionDeviceModel = sessionDeviceModel,
             )
         }

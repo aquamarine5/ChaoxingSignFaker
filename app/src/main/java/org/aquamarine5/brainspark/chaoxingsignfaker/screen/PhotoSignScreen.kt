@@ -114,10 +114,15 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostS
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.UMengHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
+import java.text.SimpleDateFormat
+import java.util.Date
 import kotlin.math.ceil
 import kotlin.math.sqrt
 
 typealias ChaoxingPhotoActivityEntity = PhotoSignDestination
+
+private fun cameraPhotoFileName(): String =
+    SimpleDateFormat("yyyyMMddHHmmssSSS").format(Date()) + ".jpg"
 
 @Immutable
 @Serializable
@@ -470,11 +475,13 @@ fun PhotoSignScreen(
                                     context = context,
                                     onSelfSigning = { value ->
                                         runCatching {
-                                            ChaoxingCloudDriveHelper.uploadImage(
+                                            ChaoxingCloudDriveHelper.uploadImageV2(
                                                 ChaoxingHttpClient.instance!!,
-                                                value[0]
-                                            ).let { objectId ->
-                                                if (signer.signByImage(objectId)) {
+                                                value[0],
+                                                cameraPhotoFileName(),
+                                                mapOf("_from" to "mobilelearn")
+                                            ).let { uploadedImage ->
+                                                if (signer.signByImage(uploadedImage, context = context)) {
                                                     val resolution =
                                                         suspendCancellableCoroutine { continuation ->
                                                             captchaValidateParams =
@@ -486,8 +493,9 @@ fun PhotoSignScreen(
                                                                 }
                                                         }
                                                     signer.signByImage(
-                                                        objectId,
-                                                        resolution.validate
+                                                        uploadedImage,
+                                                        resolution.validate,
+                                                        context
                                                     )
                                                     return@runCatching ChaoxingSignResult(
                                                         isCaptchaSigning = true,
@@ -520,14 +528,16 @@ fun PhotoSignScreen(
                                                     if (!(isAlwaysForceSign || bypassChecking)) checkSignStatusThrowException(
                                                         context
                                                     )
-                                                    val objectId =
-                                                        ChaoxingCloudDriveHelper.uploadImage(
+                                                    val uploadedImage =
+                                                        ChaoxingCloudDriveHelper.uploadImageV2(
                                                             client,
                                                             value[bitmapIndexList.indexOf(
                                                                 index + 1
-                                                            )]
+                                                            )],
+                                                            cameraPhotoFileName(),
+                                                            mapOf("_from" to "mobilelearn")
                                                         )
-                                                    if (signByImage(objectId)) {
+                                                    if (signByImage(uploadedImage, context = context)) {
                                                         val resolution =
                                                             suspendCancellableCoroutine { continuation ->
                                                                 captchaValidateParams =
@@ -540,8 +550,9 @@ fun PhotoSignScreen(
                                                                     }
                                                             }
                                                         this.signByImage(
-                                                            objectId,
-                                                            resolution.validate
+                                                            uploadedImage,
+                                                            resolution.validate,
+                                                            context
                                                         )
                                                         return@runCatching ChaoxingSignResult(
                                                             isCaptchaSigning = true,
@@ -645,7 +656,8 @@ fun PhotoSignScreen(
                                                     }) {
                                                         Icon(
                                                             painterResource(R.drawable.ic_image),
-                                                            null
+                                                            null,
+                                                            modifier = Modifier.size(24.dp)
                                                         )
                                                     }
                                                     if (isShowDialog) SnackbarAlertDialog(

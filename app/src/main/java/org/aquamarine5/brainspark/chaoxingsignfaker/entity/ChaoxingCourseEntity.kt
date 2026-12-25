@@ -42,7 +42,7 @@ data class ChaoxingCourseEntity(
             }
 
             override fun parseValue(value: String): List<ChaoxingCourseEntity> {
-                return Json.decodeFromString(listSerializer, Uri.decode(value))
+                return Json.decodeFromString(listSerializer, value)
             }
 
             override fun serializeAsValue(value: List<ChaoxingCourseEntity>): String {

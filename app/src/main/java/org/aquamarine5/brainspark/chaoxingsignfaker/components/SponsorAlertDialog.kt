@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -306,13 +307,16 @@ fun SponsorAlertDialog(onDismissRequest: () -> Unit) {
                             if (index != sponsorList!!.size - 1)
                                 append("\n")
                         }
-                    }, modifier = Modifier
+                    },
+                    softWrap = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .border(
                             1.dp, MaterialTheme.colorScheme.primary,
                             RoundedCornerShape(4.dp)
                         )
                         .padding(8.dp)
-                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 )
             }
         }
