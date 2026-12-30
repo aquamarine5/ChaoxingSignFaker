@@ -135,7 +135,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @Serializable
@@ -150,9 +149,6 @@ private const val SORT_TOP = 100
 private const val SORT_STAR = 10
 private const val SORT_UNFAVOURED = 5
 private const val SORT_COMMON = 0
-
-private val LESSON_SIGN_ACTIVITIES_POLL_INTERVAL = 5.seconds
-private val LESSON_SIGN_ACTIVITIES_POLL_TIMEOUT = 2.minutes
 
 @Composable
 fun CourseListScreen(
@@ -392,21 +388,13 @@ fun CourseListScreen(
             }
             launch {
                 runCatching {
-                    val deadlineTimestamp = System.currentTimeMillis() +
-                            LESSON_SIGN_ACTIVITIES_POLL_TIMEOUT.inWholeMilliseconds
-                    while (true) {
-                        val httpClient =
-                            ChaoxingHttpClient.getClientInstanceOrClone(destination.isCloneSession)
-                                ?: break
-                        val fetchedActivities =
-                            ChaoxingLessonHelper.checkCurrentLessonSignActivities(
-                                httpClient, context, activitiesData.toList()
-                            )
-                        lessonSignActivities = fetchedActivities
-                        if (fetchedActivities.isNotEmpty()) break
-                        if (System.currentTimeMillis() >= deadlineTimestamp) break
-                        delay(LESSON_SIGN_ACTIVITIES_POLL_INTERVAL)
-                    }
+                    val httpClient =
+                        ChaoxingHttpClient.getClientInstanceOrClone(destination.isCloneSession)
+                            ?: return@launch
+                    lessonSignActivities =
+                        ChaoxingLessonHelper.checkCurrentLessonSignActivities(
+                            httpClient, context, activitiesData.toList()
+                        )
                 }.onFailure {
                     it.snackbarReport(
                         snackbarHost,
