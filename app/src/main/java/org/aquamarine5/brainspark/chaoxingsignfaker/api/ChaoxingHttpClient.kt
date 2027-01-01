@@ -51,7 +51,7 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 class ChaoxingHttpClient internal constructor(
-    val userEntity: ChaoxingUserEntity,
+    userEntity: ChaoxingUserEntity,
     name: String,
     puid: Int,
     deviceCode: String,
@@ -69,6 +69,22 @@ class ChaoxingHttpClient internal constructor(
     sessionDeviceId = sessionDeviceId,
     sessionDeviceModel = sessionDeviceModel,
 ) {
+    var userEntity: ChaoxingUserEntity = userEntity
+        private set
+
+    internal suspend fun refreshUserEntity(context: Context) {
+        val (refreshedUserEntity, refreshedPuid) = getInfoWithIdentity(
+            okHttpClient,
+            context,
+            phoneNumber,
+            otherUserSession,
+        )
+        requirePredictable(refreshedPuid == puid) {
+            "签到凭据所属账号不一致，请刷新账号信息"
+        }
+        userEntity = refreshedUserEntity
+    }
+
     suspend fun updateConfiguredFid(context: Context, fid: Int) {
         requirePredictable(userEntity.fidList.any { it.first == fid }) { "请选择账号所属的学校单位" }
         context.chaoxingDataStore.updateData { dataStore ->

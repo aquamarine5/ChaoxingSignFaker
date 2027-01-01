@@ -81,10 +81,14 @@ object ChaoxingHttpRequesterPool {
             it.puid == source.puid && it.okHttpClient === source.okHttpClient
         }
 
-    suspend fun cacheClient(source: ChaoxingHttpRequester, client: ChaoxingHttpClient) {
+    suspend fun cacheClient(
+        source: ChaoxingHttpRequester,
+        client: ChaoxingHttpClient,
+        isForceReplace: Boolean = false
+    ) {
         sessionsMutex.withLock {
             val current = clients[source.phoneNumber]
-            if (current == null || current === source || current === client) {
+            if (isForceReplace || current == null || current === source || current === client) {
                 clients[source.phoneNumber] = client
             }
         }

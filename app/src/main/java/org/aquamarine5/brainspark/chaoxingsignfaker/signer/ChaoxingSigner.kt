@@ -422,6 +422,7 @@ abstract class ChaoxingSigner(
         }
 
     private var cachedSigningClient: ChaoxingHttpClient? = client as? ChaoxingHttpClient
+    private var isSigningClientNeedsRefresh: Boolean = false
 
     class SignExpiredException(throwable: Throwable? = null) :
         ChaoxingParseDataException("签到已截止", throwable)
@@ -558,6 +559,7 @@ abstract class ChaoxingSigner(
                 response.close()
                 if (!client.reLogin(context)) throw ChaoxingUserSessionOutdatedException()
                 cachedSigningClient = null
+                isSigningClientNeedsRefresh = true
                 val retried = requestPreSign()
                 if (retried.code == HTTP_CODE_FORBIDDEN) {
                     retried.close()
@@ -755,7 +757,12 @@ abstract class ChaoxingSigner(
     }
 
     private suspend fun getSigningClient(context: Context): ChaoxingHttpClient {
-        val signingClient = cachedSigningClient ?: client.toChaoxingHttpClient(context).also {
+        val signingClient = if (isSigningClientNeedsRefresh) {
+            client.toChaoxingHttpClient(context, isForceRefresh = true).also {
+                cachedSigningClient = it
+                isSigningClientNeedsRefresh = false
+            }
+        } else cachedSigningClient ?: client.toChaoxingHttpClient(context).also {
             cachedSigningClient = it
         }
         requirePredictable(signingClient.puid == client.puid) {

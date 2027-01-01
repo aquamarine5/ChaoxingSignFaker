@@ -74,10 +74,12 @@ object ChaoxingDeviceInfoHelper {
             when (ch) {
                 '"' -> sb.append("\\\"")
                 '\\' -> sb.append("\\\\")
+                '\b' -> sb.append("\\b")
                 '\n' -> sb.append("\\n")
+                '\u000C' -> sb.append("\\f")
                 '\r' -> sb.append("\\r")
                 '\t' -> sb.append("\\t")
-                else -> if (ch.code !in 0x20..<0x7f) {
+                else -> if (ch.code < 0x20 || ch.code > 0x7f) {
                     sb.append("\\u%04x".format(ch.code))
                 } else {
                     sb.append(ch)

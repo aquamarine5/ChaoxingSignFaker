@@ -82,9 +82,19 @@ open class ChaoxingHttpRequester internal constructor(
         }
     }
 
-    suspend fun toChaoxingHttpClient(context: Context): ChaoxingHttpClient {
-        (this as? ChaoxingHttpClient)?.let { return it }
-        ChaoxingHttpRequesterPool.getCachedClient(this)?.let { return it }
+    suspend fun toChaoxingHttpClient(
+        context: Context,
+        isForceRefresh: Boolean = false,
+    ): ChaoxingHttpClient {
+        if (isForceRefresh) {
+            (this as? ChaoxingHttpClient)?.let {
+                it.refreshUserEntity(context)
+                return it
+            }
+        } else {
+            (this as? ChaoxingHttpClient)?.let { return it }
+            ChaoxingHttpRequesterPool.getCachedClient(this)?.let { return it }
+        }
         val (userEntity, puid) = ChaoxingHttpClient.getInfoWithIdentity(
             okHttpClient,
             context,
@@ -133,8 +143,13 @@ open class ChaoxingHttpRequester internal constructor(
             sessionDeviceId = sessionDeviceId,
             sessionDeviceModel = sessionDeviceModel,
         )
-        ChaoxingHttpRequesterPool.cacheClient(this, createdClient)
-        return ChaoxingHttpRequesterPool.getCachedClient(this) ?: createdClient
+        ChaoxingHttpRequesterPool.cacheClient(
+            this,
+            createdClient,
+            isForceReplace = isForceRefresh
+        )
+        return if (isForceRefresh) createdClient
+        else ChaoxingHttpRequesterPool.getCachedClient(this) ?: createdClient
     }
 
     companion object {
