@@ -114,16 +114,13 @@ fun AnalyserCard() {
         LaunchedEffect(analyser.isLoaded) {
             if (analyser.isLoaded.value.not())
                 ChaoxingAnalyser.setupStateAnalyser(context)
+            val client = ChaoxingHttpClient.instance
             context.chaoxingDataStore.data.first().let { dataStore ->
                 customRankDisplayName = dataStore.analysisRankName.ifEmpty {
-                    "****${
-                        ChaoxingHttpClient.instance!!.phoneNumber.takeLast(
-                            2
-                        )
-                    } 用户"
+                    "****${client?.phoneNumber?.takeLast(2).orEmpty()} 用户"
                 }
                 displaySchoolName =
-                    ChaoxingHttpClient.instance!!.userEntity.fidList.map { it.second }.distinct()
+                    client?.userEntity?.fidList?.map { it.second }?.distinct().orEmpty()
                         .let { rawList ->
                             if (dataStore.selectedAnalysisRankSchoolName.isNotEmpty() && rawList.contains(
                                     dataStore.selectedAnalysisRankSchoolName
@@ -131,10 +128,10 @@ fun AnalyserCard() {
                             )
                                 return@let dataStore.selectedAnalysisRankSchoolName
                             rawList.toMutableList().run {
-                                removeAll { it[0].isDigit() }
+                                removeAll { it.firstOrNull()?.isDigit() == true }
                                 removeAll { it.endsWith("图书馆") }
                                 if (isEmpty())
-                                    return@let rawList[0]
+                                    return@let rawList.firstOrNull().orEmpty()
                                 sortBy { it.length }
                                 return@let get(0)
                             }
@@ -181,9 +178,8 @@ fun AnalyserCard() {
                         }, placeholder = {
                             Text(
                                 "****${
-                                    ChaoxingHttpClient.instance!!.phoneNumber.takeLast(
-                                        2
-                                    )
+                                    ChaoxingHttpClient.instance?.phoneNumber?.takeLast(2)
+                                        .orEmpty()
                                 } 用户"
                             )
                         },
@@ -293,8 +289,8 @@ fun AnalyserCard() {
                         exit = slideOutVertically(targetOffsetY = { -it })
                     ) {
                         val schoolNames = remember {
-                            ChaoxingHttpClient.instance!!.userEntity.fidList.map { it.second }
-                                .distinct()
+                            ChaoxingHttpClient.instance?.userEntity?.fidList?.map { it.second }
+                                ?.distinct().orEmpty()
                         }
                         var isExpanded by remember { mutableStateOf(false) }
                         Column {
@@ -320,11 +316,11 @@ fun AnalyserCard() {
                                     isExpanded = false
                                 }) {
                                     schoolNames.forEach { name ->
-                                        val isDigitLeading = name[0].isDigit()
+                                        val isDigitLeading = name.firstOrNull()?.isDigit() == true
                                         val isDuplicateLibrary = name.endsWith("图书馆") &&
                                                 schoolNames.contains(name.removeSuffix("图书馆"))
                                         val hasUsableSchoolName = schoolNames.any {
-                                            it[0].isDigit().not() &&
+                                            it.firstOrNull()?.isDigit() != true &&
                                                     (it.endsWith("图书馆") &&
                                                             schoolNames.contains(it.removeSuffix("图书馆"))).not()
                                         }
@@ -668,8 +664,7 @@ fun AnalyserCard() {
                                                 userRecord!!.schoolName.let { school ->
                                                     if (school.endsWith("HIDE")) "已隐藏学校信息" else school.ifBlank { "未知学校" }
                                                 }
-                                            } else ChaoxingHttpClient.instance!!.userEntity.fidList.map { it.second }
-                                                .distinct()[0],
+                                            } else displaySchoolName.ifBlank { "未知学校" },
                                             fontSize = 10.sp,
                                             lineHeight = 11.sp,
                                             color = Color.Gray,

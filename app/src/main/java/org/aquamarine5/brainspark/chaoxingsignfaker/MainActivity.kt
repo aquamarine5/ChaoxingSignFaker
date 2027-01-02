@@ -353,7 +353,18 @@ class MainActivity : ComponentActivity() {
                                                         HapticFeedbackType.ContextClick
                                                     )
                                                     runCatching {
-                                                        if (isSelected) {
+                                                        if (item.destination == SignGraphDestination) {
+                                                            val isCloneSession =
+                                                                ChaoxingHttpClient.cloneInstance != null
+                                                            navController.navigate(
+                                                                CourseListDestination(isCloneSession)
+                                                            ) {
+                                                                popUpTo<CourseListDestination> {
+                                                                    inclusive = true
+                                                                }
+                                                                launchSingleTop = true
+                                                            }
+                                                        } else if (isSelected) {
                                                             navController.navigate(item.destination) {
                                                                 popUpTo(item.destination) {
                                                                     inclusive = false

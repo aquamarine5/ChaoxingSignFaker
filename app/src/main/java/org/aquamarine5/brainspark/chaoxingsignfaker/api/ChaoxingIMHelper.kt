@@ -67,7 +67,7 @@ object ChaoxingIMHelper {
 
     const val URL_MESSAGE_ROAMING =
         "https://a1-vip6.easecdn.com/cx-dev/cxstudy/users/%s/messageroaming"
-    const val USER_AGENT_EASEMOB = "Easemob-SDK(Android) 4.9.0.1"
+    const val USER_AGENT_EASEMOB = "Easemob-SDK(Android) 4.19.2"
 
     val IM_GROUP_CLASS_CACHE_INTERVAL = TimeUnit.DAYS.toMillis(1)
 
@@ -93,9 +93,9 @@ object ChaoxingIMHelper {
                                 desDecrypt(httpClient.userEntity.imEncryptedPassword)
                             )
                             .fluentPut("username", httpClient.userEntity.uid)
-                            .toJSONString().toRequestBody()
+                            .toJSONString()
+                            .toRequestBody("application/json; charset=utf-8".toMediaType())
                     )
-                    .header("Content-Type", "application/x-www-form-urlencoded")
                     .header("User-Agent", USER_AGENT_EASEMOB)
                     .build()
             ).execute().use {

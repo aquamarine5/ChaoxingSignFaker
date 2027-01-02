@@ -35,7 +35,7 @@ data class ChaoxingIMGroup(
         }
 
         override fun parseValue(value: String): ChaoxingIMGroup {
-            return Json.decodeFromString(Uri.decode(value))
+            return Json.decodeFromString(value)
         }
 
         override fun serializeAsValue(value: ChaoxingIMGroup): String {

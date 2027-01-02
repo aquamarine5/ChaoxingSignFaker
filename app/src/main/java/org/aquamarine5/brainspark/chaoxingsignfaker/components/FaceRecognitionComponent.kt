@@ -52,6 +52,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.R
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingFaceHelper
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpClient
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequesterPool
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.ChaoxingFaceImageException
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
@@ -144,13 +145,24 @@ fun FaceRecognitionComponent(
                         .build()
                 buildMap {
                     signUserName.forEachIndexed { index, (phoneNumber, _) ->
-                        val url = ChaoxingFaceHelper.getUserProfileFaceImageUrl(
+                        val requester =
                             ChaoxingHttpRequesterPool.getRequester(context, phoneNumber)
-                        )
+                        val url = ChaoxingFaceHelper.getUserProfileFaceImageUrl(requester)
                         val bitmap = withContext(Dispatchers.IO) {
-                            profileImageHttpClient.newCall(
-                                Request.Builder().url(url).build()
-                            ).execute().use { response ->
+                            val request = with(ChaoxingSigner) {
+                                Request.Builder().url(url)
+                                    .addWebViewImageHeaders(
+                                        chaoxingClientInfo.resolveWebviewUserAgent(
+                                            requester.sessionDeviceId,
+                                            requester.sessionDeviceModel
+                                        ),
+                                        chaoxingClientInfo.packageName,
+                                        "https://mobilelearn.chaoxing.com/",
+                                        "cross-site"
+                                    )
+                                    .build()
+                            }
+                            profileImageHttpClient.newCall(request).execute().use { response ->
                                 response.body.byteStream().use { stream ->
                                     val bytes = stream.readBytes()
                                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

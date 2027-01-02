@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,7 +74,7 @@ fun CaptchaHandlerDialog(
 ) {
     var data by remember { mutableStateOf<ChaoxingCaptchaDataEntity?>(null) }
     var shadeImageBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    val cutoutImageUrl by remember(data) { mutableStateOf(data?.cutoutImageUrl) }
+    var cutoutImageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var lastAcceptedSliderValue by remember(data) { mutableFloatStateOf(0f) }
     var containerWidth by remember { mutableFloatStateOf(320f) }
     val snackbar = LocalSnackbarHostState.current
@@ -88,11 +87,22 @@ fun CaptchaHandlerDialog(
         SliderState(value = 0f, trackRange = 0f..sliderMaxValue)
     }
 
-    suspend fun loadShadeBitmap(captchaData: ChaoxingCaptchaDataEntity): Bitmap? =
+    suspend fun loadBitmap(url: String): Bitmap? =
         withContext(Dispatchers.IO) {
-            signer.client.okHttpClient.newCall(
-                Request.Builder().get().url(captchaData.shadeImageUrl).build()
-            ).execute().use { response ->
+            val request = with(ChaoxingSigner) {
+                Request.Builder().get().url(url)
+                    .addWebViewImageHeaders(
+                        chaoxingClientInfo.resolveWebviewUserAgent(
+                            signer.client.sessionDeviceId,
+                            signer.client.sessionDeviceModel
+                        ),
+                        chaoxingClientInfo.packageName,
+                        signer.getOriginPreSignUrl().toString(),
+                        "same-site"
+                    )
+                    .build()
+            }
+            signer.client.okHttpClient.newCall(request).execute().use { response ->
                 response.checkResponseThrowException()
                 BitmapFactory.decodeStream(response.body.byteStream())
             }
@@ -100,10 +110,10 @@ fun CaptchaHandlerDialog(
 
     suspend fun refreshCaptcha(): Bitmap? {
         val captchaData = signer.getCaptchaImageV2()
-        val shadeBitmap = loadShadeBitmap(captchaData)
-        shadeImageBitmap = shadeBitmap
+        shadeImageBitmap = loadBitmap(captchaData.shadeImageUrl)
+        cutoutImageBitmap = loadBitmap(captchaData.cutoutImageUrl)
         data = captchaData
-        return shadeBitmap
+        return shadeImageBitmap
     }
 
     suspend fun check(
@@ -111,7 +121,10 @@ fun CaptchaHandlerDialog(
         isCheckingCaptcha: AtomicBoolean?,
         isAutoCheck: Boolean = false
     ): Boolean {
-        signer.checkCaptchaResult(normalizedPosition, data!!)
+        signer.checkCaptchaResult(
+            normalizedPosition,
+            data!!
+        )
             .let { result ->
                 if (result == null) {
                     if (isAutoCheck) {
@@ -212,15 +225,17 @@ fun CaptchaHandlerDialog(
                                 )
                             }
 
-                            AsyncImage(
-                                model = cutoutImageUrl,
-                                contentDescription = "滑块",
-                                modifier = Modifier
-                                    .offset { IntOffset(sliderState.value.toInt(), 0) }
-                                    .aspectRatio(56f / 160f)
-                                    .fillMaxHeight()
-                                    .zIndex(1f)
-                            )
+                            cutoutImageBitmap?.let { cutoutBitmap ->
+                                Image(
+                                    bitmap = cutoutBitmap.asImageBitmap(),
+                                    contentDescription = "滑块",
+                                    modifier = Modifier
+                                        .offset { IntOffset(sliderState.value.toInt(), 0) }
+                                        .aspectRatio(56f / 160f)
+                                        .fillMaxHeight()
+                                        .zIndex(1f)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))

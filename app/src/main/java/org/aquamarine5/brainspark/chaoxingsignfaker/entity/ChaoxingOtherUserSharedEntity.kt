@@ -18,7 +18,7 @@ data class ChaoxingOtherUserSharedEntity(
     val userName: String,
     val faceObjectIds: List<String> = emptyList(),
     val deviceCode: String? = null,
-    val uniqueId: String? = null,
+    val deviceId: String? = null,
     val deviceModel: String? = null,
 ) {
     companion object {
@@ -36,7 +36,7 @@ data class ChaoxingOtherUserSharedEntity(
                     ?.distinct()
                     .orEmpty()
                 val deviceCode = url.queryParameter("dc")?.takeIf { it.isNotEmpty() }
-                val uniqueId = url.queryParameter("uid")?.takeIf { it.isNotEmpty() }
+                val deviceId = url.queryParameter("uid")?.takeIf { it.isNotEmpty() }
                 val deviceModel = url.queryParameter("dm")?.takeIf { it.isNotEmpty() }
                 ChaoxingOtherUserSharedEntity(
                     phoneNumber,
@@ -44,7 +44,7 @@ data class ChaoxingOtherUserSharedEntity(
                     userName,
                     faceObjectIds,
                     deviceCode,
-                    uniqueId,
+                    deviceId,
                     deviceModel,
                 )
             }.getOrElse {

@@ -28,7 +28,7 @@ data class ChaoxingEasemobIMGroup(
         }
 
         override fun parseValue(value: String): List<ChaoxingEasemobIMGroup> {
-            return Json.decodeFromString(listSerializer, Uri.decode(value))
+            return Json.decodeFromString(listSerializer, value)
         }
 
         override fun serializeAsValue(value: List<ChaoxingEasemobIMGroup>): String {

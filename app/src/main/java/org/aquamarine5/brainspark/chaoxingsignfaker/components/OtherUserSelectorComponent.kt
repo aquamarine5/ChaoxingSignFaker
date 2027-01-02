@@ -122,6 +122,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.datastore.OtherUserTagType
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.TAG_COLOR_UNSPECIFIED
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.ui.theme.Orange
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionData
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.FaceRecognitionImageStatus
@@ -492,13 +493,33 @@ fun OtherUserSelectorComponent(
                                                 ImageRequest.Builder(context).data(image).build()
                                             )
                                             (result as? SuccessResult)?.image?.toBitmap()
-                                                ?: ChaoxingHttpClient.instance!!.newCall(
-                                                    Request.Builder().url(image).build()
-                                                ).execute().use { response ->
-                                                    response.body.byteStream().use { stream ->
-                                                        BitmapFactory.decodeStream(stream)
-                                                            ?: throw IllegalStateException("读取人脸照片失败")
+                                                ?: run {
+                                                    val instance = ChaoxingHttpClient.instance!!
+                                                    val request = with(ChaoxingSigner) {
+                                                        Request.Builder().url(image)
+                                                            .addWebViewImageHeaders(
+                                                                chaoxingClientInfo.resolveWebviewUserAgent(
+                                                                    instance.sessionDeviceId,
+                                                                    instance.sessionDeviceModel
+                                                                ),
+                                                                chaoxingClientInfo.packageName,
+                                                                "https://mobilelearn.chaoxing.com/",
+                                                                if (image.contains("chaoxing.com")) {
+                                                                    "same-site"
+                                                                } else {
+                                                                    "cross-site"
+                                                                }
+                                                            )
+                                                            .build()
                                                     }
+                                                    instance.newCall(request)
+                                                        .execute().use { response ->
+                                                            response.body.byteStream()
+                                                                .use { stream ->
+                                                                    BitmapFactory.decodeStream(stream)
+                                                                        ?: throw IllegalStateException("读取人脸照片失败")
+                                                                }
+                                                        }
                                                 }
                                         }
 

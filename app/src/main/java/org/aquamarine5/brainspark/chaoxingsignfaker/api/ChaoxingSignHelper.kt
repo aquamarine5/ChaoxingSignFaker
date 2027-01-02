@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.aquamarine5.brainspark.chaoxingsignfaker.R
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingQRCodeParseResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignActivityEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
@@ -240,35 +241,63 @@ object ChaoxingSignHelper {
                 ?: classId.takeIf { it > 0 }?.let {
                     ChaoxingCourseHelper.getCourseIdFromClassId(client, it).getOrNull()
                 } ?: 0L
-            val pageBody = client.newCall(
-                Request.Builder().get().url(
-                    ChaoxingSigner.buildOldPreSignUrl(
-                        activeId,
-                        chatId,
-                        client.puid,
-                        classId,
-                        courseId
+            val pageBody = with(ChaoxingSigner) {
+                client.newCall(
+                    Request.Builder().get().url(
+                        ChaoxingSigner.buildOldPreSignUrl(
+                            activeId,
+                            chatId,
+                            client.puid,
+                            classId,
+                            courseId
+                        )
                     )
-                ).build()
-            ).execute().use {
-                it.checkResponseThrowException()
-                it.body.string()
+                        .addWebViewDocumentHeaders(
+                            chaoxingClientInfo.resolveWebviewUserAgent(
+                                client.sessionDeviceId,
+                                client.sessionDeviceModel
+                            ),
+                            chaoxingClientInfo.packageName
+                        )
+                        .build()
+                ).execute().use {
+                    it.checkResponseThrowException()
+                    it.body.string()
+                }
             }
             when {
-                pageBody.contains("拍照") -> PhotoSignDestination(
+                pageBody.contains("CLIENT_CHOOSE_IMAGE") -> PhotoSignDestination(
                     activeId, classId, courseId, "", null, null, false,
                     isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
                 )
 
-                pageBody.contains("位置") -> GetLocationDestination(
+                pageBody.contains("paramAddress") && pageBody.contains("ifTiJiao") ->
+                    GetLocationDestination(
+                        activeId, classId, courseId, "", null, null, false,
+                        isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
+                    )
+
+                pageBody.contains("CLIENT_BARCODE_SCANNER") -> QRCodeSignDestination(
                     activeId, classId, courseId, "", null, null, false,
                     isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
                 )
 
-                pageBody.contains("二维码") -> QRCodeSignDestination(
+                pageBody.contains("gesturepwd") -> GestureSignDestination(
                     activeId, classId, courseId, "", null, null, false,
                     isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
                 )
+
+                pageBody.contains("签到码") && pageBody.contains("signCode") ->
+                    PasswordSignDestination(
+                        activeId, classId, courseId, "", null, null, false,
+                        isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
+                    )
+
+                pageBody.contains("id=\"status\"") && pageBody.contains("stuSignajax") ->
+                    PhotoSignDestination(
+                        activeId, classId, courseId, "", null, null, false,
+                        isCloneSession = isCloneSession, isOldSignVersion = true, chatId = chatId
+                    )
 
                 else -> GestureSignDestination(
                     activeId, classId, courseId, "", null, null, false,

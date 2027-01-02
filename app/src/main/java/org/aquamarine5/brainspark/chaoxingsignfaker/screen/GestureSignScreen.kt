@@ -72,7 +72,6 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.components.CenterCircularPro
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.CommonCardTip
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.GetLocationComponent
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NetworkExceptionComponent
-import org.aquamarine5.brainspark.chaoxingsignfaker.components.NewFeatureTipsCard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NotReadyToSignNoticeComponent
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.OldSignVersionWarningTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.OtherUserSelectorComponent
@@ -149,7 +148,6 @@ fun GestureSignScreen(
     ) return
     val client = httpClientGuard(onNavigateBack = navToCourseDetailDestination) ?: return
     var signActivityStatus by remember { mutableStateOf<ChaoxingSignActivityStatus?>(null) }
-    var isWeChatSignForbidden by remember { mutableStateOf(false) }
     var isSignForOther by remember { mutableStateOf(false) }
     val signer = remember(client) {
         ChaoxingGestureSigner(
@@ -189,16 +187,12 @@ fun GestureSignScreen(
                         client,
                         destination
                     ).let {
-                        isWeChatSignForbidden =
-                            it.getSignInfo().getInteger("openCheckWeChatFlag") == 1
                         signActivityStatus = it.preSign(context)
                         isMapRequired = it.isPositionRequired()
                         it.getGestureSignInfo()
                     }
                 }
             } else {
-                isWeChatSignForbidden =
-                    signer.getSignInfo().getInteger("openCheckWeChatFlag") == 1
                 signActivityStatus = signer.preSign(context)
                 isMapRequired = signer.isPositionRequired()
                 signer.getGestureSignInfo()
@@ -226,16 +220,12 @@ fun GestureSignScreen(
                                     client,
                                     destination
                                 ).let {
-                                    isWeChatSignForbidden =
-                                        it.getSignInfo().getInteger("openCheckWeChatFlag") == 1
                                     signActivityStatus = it.preSign(context)
                                     isMapRequired = it.isPositionRequired()
                                     it.getGestureSignInfo()
                                 }
                             }
                         } else {
-                            isWeChatSignForbidden =
-                                signer.getSignInfo().getInteger("openCheckWeChatFlag") == 1
                             signActivityStatus = signer.preSign(context)
                             isMapRequired = signer.isPositionRequired()
                             signer.getGestureSignInfo()
@@ -275,12 +265,9 @@ fun GestureSignScreen(
                 } else if (c == ChaoxingSignActivityStatus.READY_TO_SIGN) {
                     var isCheckingStatus by remember { mutableStateOf(false) }
                     var text by remember { mutableStateOf("") }
-                    val isDisplayAutoFetchGestureTips = remember { mutableStateOf(false) }
                     var locationData by remember { mutableStateOf<ChaoxingLocationSignEntity?>(null) }
                     LaunchedEffect(Unit) {
                         context.chaoxingDataStore.data.first().let { data ->
-                            isDisplayAutoFetchGestureTips.value =
-                                !data.learntTooltips.fetchGestureSignCodeDirectly
                             if (data.containsClassSelectedLocation(destination.classId)) {
                                 locationData = data.getClassSelectedLocationOrThrow(
                                     destination.classId
@@ -325,27 +312,6 @@ fun GestureSignScreen(
                                 modifier = Modifier.padding(0.dp, 6.dp)
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            if (isWeChatSignForbidden) {
-                                CommonCardTip(
-                                    icon = R.drawable.ic_face_slightly_frowning,
-                                    containerColor = Color.DarkGray,
-                                    text = "新版本中获取手势签到图案的方法依赖于微信客户端，由于老师在发布签到时禁止了通过微信进行签到，故此签到仍然无法破解获取手势码。"
-                                )
-                            } else {
-                                NewFeatureTipsCard(
-                                    isDisplayAutoFetchGestureTips,
-                                    tipsText = "在新版本中，我们破解了手势签到的签到图案，现在支持一键获取手势图案了！",
-                                    modifier = Modifier.padding(12.dp, 0.dp)
-                                ) {
-                                    context.chaoxingDataStore.updateData {
-                                        it.toBuilder().setLearntTooltips(
-                                            it.learntTooltips.toBuilder()
-                                                .setFetchGestureSignCodeDirectly(true)
-                                                .build()
-                                        ).build()
-                                    }
-                                }
-                            }
                             if (destination.isOldSignVersion) {
                                 CommonCardTip(
                                     icon = R.drawable.ic_face_slightly_smiling,
@@ -378,6 +344,13 @@ fun GestureSignScreen(
                                             }
                                         }
                                     }
+                                )
+                            } else {
+                                CommonCardTip(
+                                    icon = R.drawable.ic_face_slightly_frowning,
+                                    containerColor = Color.DarkGray,
+                                    text = "由于用于获取手势码的旧方法已被修复，目前随地大小签不支持破解手势签到，如果您不知道手势是什么，您将无法签到。",
+                                    modifier = Modifier.padding(12.dp, 0.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
@@ -472,33 +445,6 @@ fun GestureSignScreen(
                                 ) { view ->
                                     view.requestLayout()
                                 }
-                                if (!isWeChatSignForbidden) {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Button(onClick = {
-                                        coroutineScope.launch {
-                                            runCatching {
-                                                text = signer.getGestureSignCode()
-                                                hapticFeedback.performHapticFeedback(
-                                                    HapticFeedbackType.Confirm
-                                                )
-                                                isCheckingStatus = true
-                                                snackbarHost.displaySnackbar(
-                                                    "手势图案获取成功",
-                                                    coroutineScope
-                                                )
-                                            }.onFailure {
-                                                it.snackbarReport(
-                                                    snackbarHost,
-                                                    coroutineScope,
-                                                    "获取手势图案失败",
-                                                    hapticFeedback
-                                                )
-                                            }
-                                        }
-                                    }) {
-                                        Text("自动获取手势图案")
-                                    }
-                                }
                             }
                         }
                     }
@@ -508,7 +454,7 @@ fun GestureSignScreen(
                             signStatus = signStatus,
                             onSelfSigning = { value ->
                                 runCatching {
-                                    if (signer.sign(value, locationData)) {
+                                    if (signer.sign(value, locationData, context = context)) {
                                         val resolution =
                                             suspendCancellableCoroutine { continuation ->
                                                 captchaValidateParams =
@@ -520,7 +466,8 @@ fun GestureSignScreen(
                                         signer.sign(
                                             value,
                                             locationData,
-                                            resolution.validate
+                                            resolution.validate,
+                                            context
                                         )
                                         return@runCatching ChaoxingSignResult(
                                             isCaptchaSigning = true,
@@ -555,7 +502,7 @@ fun GestureSignScreen(
                                                 if (!(isAlwaysForceSign || bypassChecking)) checkSignStatusThrowException(
                                                     context
                                                 )
-                                                if (sign(value, locationData)) {
+                                                if (sign(value, locationData, context = context)) {
                                                     val resolution =
                                                         suspendCancellableCoroutine { continuation ->
                                                             captchaValidateParams =
@@ -570,7 +517,8 @@ fun GestureSignScreen(
                                                     sign(
                                                         value,
                                                         locationData,
-                                                        resolution.validate
+                                                        resolution.validate,
+                                                        context
                                                     )
                                                     return@runCatching ChaoxingSignResult(
                                                         isCaptchaSigning = true,

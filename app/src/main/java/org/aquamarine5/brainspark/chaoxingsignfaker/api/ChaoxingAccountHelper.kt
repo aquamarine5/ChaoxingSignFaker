@@ -10,6 +10,8 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.chaoxingClientInfo
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.requirePredictable
 import java.io.File
 import kotlin.time.Duration.Companion.days
@@ -32,9 +34,21 @@ object ChaoxingAccountHelper {
                     return@withContext avatarFile
                 }
                 avatarFile.parentFile?.mkdirs()
-                (ChaoxingHttpClient.instance ?: return@runCatching null).newCall(
-                    Request.Builder().url(url).build()
-                ).execute().use { response ->
+                val instance = ChaoxingHttpClient.instance ?: return@runCatching null
+                val request = with(ChaoxingSigner) {
+                    Request.Builder().url(url)
+                        .addWebViewImageHeaders(
+                            chaoxingClientInfo.resolveWebviewUserAgent(
+                                instance.sessionDeviceId,
+                                instance.sessionDeviceModel
+                            ),
+                            chaoxingClientInfo.packageName,
+                            "https://mobilelearn.chaoxing.com/",
+                            "same-site"
+                        )
+                        .build()
+                }
+                instance.newCall(request).execute().use { response ->
                     requirePredictable(response.isSuccessful) { "Fetch avatar failed: ${response.code}" }
                     response.body.byteStream().use { input ->
                         avatarFile.outputStream().use { output ->

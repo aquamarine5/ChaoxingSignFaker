@@ -315,7 +315,7 @@ fun PasswordSignScreen(
                             destination = destination,
                             onSelfSigning = { value ->
                                 runCatching {
-                                    if (signer.sign(value, locationData)) {
+                                    if (signer.sign(value, locationData, context = context)) {
                                         val resolution =
                                             suspendCancellableCoroutine { continuation ->
                                                 captchaValidateParams =
@@ -327,7 +327,8 @@ fun PasswordSignScreen(
                                         signer.sign(
                                             value,
                                             locationData,
-                                            resolution.validate
+                                            resolution.validate,
+                                            context
                                         )
                                         return@runCatching ChaoxingSignResult(
                                             isCaptchaSigning = true,
@@ -363,7 +364,7 @@ fun PasswordSignScreen(
                                                 if (!(isAlwaysForceSign || bypassChecking)) checkSignStatusThrowException(
                                                     context
                                                 )
-                                                if (sign(value, locationData)) {
+                                                if (sign(value, locationData, context = context)) {
                                                     val resolution =
                                                         suspendCancellableCoroutine { continuation ->
                                                             captchaValidateParams =
@@ -378,7 +379,8 @@ fun PasswordSignScreen(
                                                     this.sign(
                                                         value,
                                                         locationData,
-                                                        resolution.validate
+                                                        resolution.validate,
+                                                        context
                                                     )
                                                     return@runCatching ChaoxingSignResult(
                                                         isCaptchaSigning = true,
