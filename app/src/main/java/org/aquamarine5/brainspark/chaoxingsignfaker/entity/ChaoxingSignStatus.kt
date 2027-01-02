@@ -51,10 +51,11 @@ data class ChaoxingSignStatus(
     }
 
     fun loading() {
-        isLoading.value = true
+        retrying()
     }
 
     fun retrying() {
+        isCaptchaResolvedByModel.value = false
         isSuccess.value = null
         errorException.value = null
         error.value = ""
@@ -62,6 +63,8 @@ data class ChaoxingSignStatus(
     }
 
     fun success() {
+        error.value = ""
+        errorException.value = null
         isSuccess.value = true
         isLoading.value = false
         hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -69,7 +72,9 @@ data class ChaoxingSignStatus(
 
     fun successForLate() {
         isLoading.value = false
-        error.value = "疑似迟到"
+        isSuccess.value = true
+        errorException.value = null
+        error.value = "服务端返回成功，可能迟到"
         hapticFeedback.performHapticFeedback(HapticFeedbackType.Reject)
     }
 
@@ -78,7 +83,7 @@ data class ChaoxingSignStatus(
         isLoading.value = false
         errorException.value = e
         error.value = when (e) {
-            is ChaoxingSigner.AlreadySignedException -> "您已签到过了"
+            is ChaoxingSigner.AlreadySignedException -> "服务端提示已签到"
             is ChaoxingPredictableException -> e.message ?: "签到失败"
             else -> {
                 e.message ?: "预期外错误签到失败"
@@ -98,7 +103,7 @@ data class ChaoxingSignStatus(
     fun ResultCard(onRetry: (() -> Unit)? = null) {
         when (isSuccess.value) {
             true -> {
-                Icon(painterResource(R.drawable.ic_check), "签到成功")
+                Text(error.value.ifEmpty { "服务端返回签到成功" }, color = if (error.value.isEmpty()) LocalContentColor.current else Orange)
             }
 
             false -> {
@@ -139,12 +144,8 @@ data class ChaoxingSignStatus(
                         Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         error.value, color = when (error.value) {
-                            "您已签到过了" -> {
+                            "服务端提示已签到" -> {
                                 LocalContentColor.current
-                            }
-
-                            "疑似迟到" -> {
-                                Orange
                             }
 
                             else -> {
